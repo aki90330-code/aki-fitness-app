@@ -388,7 +388,7 @@ function renderSummary() {
   const inWeek = (x) => x.date >= from && x.date <= to;
   const liftDays = new Set(data.sets.filter(inWeek).map((s) => s.date)).size;
   const km = data.runs.filter(inWeek).reduce((sum, r) => sum + r.km, 0);
-  $('week').textContent = `本週重訓 ${liftDays} 天，跑步 ${L.formatKm(km)} km`;
+  $('week').innerHTML = `<span>本週重訓 ${liftDays} 天，</span><span>跑步 ${L.formatKm(km)} km</span>`;
   $('backup-status').textContent =
     `目前有 ${data.sets.length} 組重訓、${data.runs.length} 筆跑步、${data.weights.length} 筆體重。` +
     (data.lastBackup ? `上次備份：${L.formatDate(data.lastBackup)}。` : '還沒有備份過。');
@@ -474,6 +474,7 @@ function showTab(tab) {
     b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   }
   $('heading').textContent = TABS[tab];
+  $('machine-camera').hidden = tab !== 'lift';
   scrollTo(0, 0);
 }
 

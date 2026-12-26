@@ -163,10 +163,11 @@ async function copyQuestion() {
   }
 }
 
-/** 選到有教學的動作時，連結直接通往那一台 */
+/** 選到有教學的動作時才出現連結，直接通往那一台 */
 export function showMachineLink(ex) {
   linked = machineFor(ex) ?? null;
-  $('machine-open').textContent = linked ? `看「${linked.ex}」怎麼用` : '看器械教學';
+  $('machine-open').hidden = !linked;
+  if (linked) $('machine-open').textContent = `看「${linked.ex}」怎麼用`;
 }
 
 export function initMachines({ onUse }) {
@@ -175,7 +176,8 @@ export function initMachines({ onUse }) {
   $('machine-camera').addEventListener('click', shoot);
   $('machine-shoot').addEventListener('click', shoot);
   $('machine-file').addEventListener('change', takePhoto);
-  $('machine-open').addEventListener('click', () => (linked ? showGuide(linked) : showPicker()));
+  $('machine-file').addEventListener('cancel', showPicker); // 沒拍就直接看圖示清單
+  $('machine-open').addEventListener('click', () => showGuide(linked));
   $('machine-back').addEventListener('click', showPicker);
   $('machine-list').addEventListener('click', (e) => {
     const id = e.target.closest('[data-machine]')?.dataset.machine;
