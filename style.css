@@ -104,3 +104,4 @@ textarea{resize:vertical;line-height:1.5}
 #ask-include label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px}
 #ask-include input{width:22px;min-height:22px;height:22px;margin:0;accent-color:var(--track)}
 #ask-done{margin-top:16px}
+#ask-form .go+.go{margin-top:10px}

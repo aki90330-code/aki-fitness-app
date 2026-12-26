@@ -398,12 +398,16 @@ $('ask-close').addEventListener('click', () => $('ask-dialog').close());
 $('ask-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.target.close(); });
 $('ask-form').addEventListener('input', renderAsk);
 $('ask-form').addEventListener('submit', (e) => { e.preventDefault(); copyAsk(); });
+// 有分享選單的裝置（iPhone）以分享為主，複製為輔
 $('ask-share').hidden = !navigator.share;
+$('ask-copy').classList.toggle('quiet', Boolean(navigator.share));
 $('ask-share').addEventListener('click', async () => {
   try {
     await navigator.share({ text: $('ask-text').value });
   } catch (err) {
-    if (err.name !== 'AbortError') $('ask-result').textContent = '分享選單打不開。內容已經複製好，請直接到 Claude Duet 貼上。';
+    if (err.name === 'AbortError') return;
+    $('ask-result').textContent = '分享選單打不開，請改按「複製」，再到 Claude Duet 貼上。';
+    $('ask-done').hidden = false;
   }
 });
 $('ask-ideas').addEventListener('click', (e) => {
