@@ -1,6 +1,6 @@
 # Aki 健身
 
-記錄重訓、跑步和體重的手機網頁。不需要帳號，紀錄只存在自己手機的瀏覽器裡（想要的話可以另外設定個人雲端）。
+記錄重訓、跑步和體重的手機網頁。不需要帳號，紀錄只存在自己手機的瀏覽器裡（想要的話可以另外登入雲端帳號）。
 
 ## 功能
 
@@ -26,21 +26,23 @@ npm test    # 核心邏輯測試
 要在手機上使用，把整個資料夾放到任何支援 HTTPS 的靜態網站空間即可。
 iPhone 請先「加入主畫面」，再從主畫面打開開始記錄，因為 Safari 和主畫面的資料是分開存的。
 
-## 個人雲端版（選用）
+## 雲端版（選用）
 
-不設定也能用整個 app。設定後，紀錄會同步到自己的 Cloudflare 帳號，AI 可以透過 MCP 讀取（只能讀）。
-一份雲端只給一個人用；想要自己的雲端，請 fork 這個 repo，並把 `wrangler.jsonc` 的 `APP_ORIGIN` 改成自己的 app 網址。
+不登入也能用整個 app。架好雲端後，每個人可以用自己的帳號同步紀錄，並讓自己的 AI 透過 MCP 讀取（只能讀）。
+想架自己的雲端，請 fork 這個 repo，並把 `wrangler.jsonc` 的 `APP_ORIGIN` 改成自己的 app 網址。
 
 1. Cloudflare → Workers & Pages → Create application → Import a repository，選這個 repo，直接部署
-2. 開啟這個 Worker 的 Settings → Variables and Secrets，新增 Secret：名稱 `APP_PASSWORD`，值是至少 12 個字的密碼
-3. 在 app 的「備份」頁打開「雲端同步、外接 AI」，貼上 `https://….workers.dev` 和密碼
+2. 開啟這個 Worker 的 Settings → Variables and Secrets，新增 Secret：名稱 `INVITE_CODE`，值是至少 8 個字的邀請碼
+3. 把 `https://….workers.dev` 填進 `js/config.js`
+4. **自己先建立帳號**：第一個註冊的人是管理的人，可以重設密碼、移除朋友。之後再把邀請碼給朋友
 
+- 每個人的紀錄存在各自獨立的資料庫；密碼只存 PBKDF2 結果，輸錯太多次會暫時鎖住
 - 照片不會上傳。體重、體脂會同步，但要在同意頁另外勾選，AI 才看得到
-- 更改 `APP_PASSWORD` 會讓所有手機和 AI 的連線失效，紀錄不受影響
-- 密碼只放在 Cloudflare 的 Secret，不可寫進這個 repo
+- 改密碼或重設密碼後，其他手機和 AI 都要重新登入
+- 更換 `INVITE_CODE` 只影響之後的註冊。邀請碼只放在 Cloudflare 的 Secret，不可寫進這個 repo
 - 允許連接的 AI 網域列在 `wrangler.jsonc` 的 `AI_HOSTS`
 
-本機執行：`npm install`，在 `.dev.vars` 寫 `APP_PASSWORD=…`，再執行 `npm run dev`。
+本機執行：`npm install`，在 `.dev.vars` 寫 `INVITE_CODE=…`，再執行 `npm run dev`。
 
 ## 結構
 
@@ -58,7 +60,8 @@ iPhone 請先「加入主畫面」，再從主畫面打開開始記錄，因為 
 | `js/photo.js` | 照片縮小與存放（IndexedDB） |
 | `js/organize.js` | 把自訂動作拖到分類 |
 | `js/exercises.js` | 內建動作清單 |
-| `js/cloud.js` | 雲端同步與外接 AI 的畫面 |
+| `js/cloud.js` | 帳號、雲端同步與外接 AI 的畫面 |
+| `js/config.js` | 雲端網址 |
 | `js/sync.js` | 同步的資料格式，手機和伺服器共用 |
-| `server/` | 個人雲端：同步、登入、給 AI 的工具（Cloudflare Workers） |
+| `server/` | 雲端：帳號、同步、給 AI 的工具（Cloudflare Workers） |
 | `sw.js` | 離線使用 |

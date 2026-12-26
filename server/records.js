@@ -1,24 +1,38 @@
 import { DurableObject } from 'cloudflare:workers';
-import { applyChanges } from '../js/sync.js';
+import { applyChanges, checkChanges } from '../js/sync.js';
 import { emptyData } from '../js/lib.js';
+import { handleAi } from './ai.js';
 
-const MINUTE = 60_000;
-const TRIES = { address: 5, everyone: 40 }; // 15 分鐘內最多輸錯幾次
-
-/** 所有紀錄都在這一個物件裡，讀寫會排隊，不會互相蓋掉 */
+/** 一個人一份，各自獨立的資料庫；讀寫會排隊，不會互相蓋掉 */
 export class Records extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS records (kind TEXT, id TEXT, seq INTEGER, rev INTEGER, value TEXT, PRIMARY KEY (kind, id));
       CREATE INDEX IF NOT EXISTS by_rev ON records (rev);
-      CREATE TABLE IF NOT EXISTS devices (hash TEXT PRIMARY KEY, password TEXT, created INTEGER);
-      CREATE TABLE IF NOT EXISTS tries (address TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS info (name TEXT PRIMARY KEY, value INTEGER);`);
   }
 
   number(name) { return this.sql.exec('SELECT value FROM info WHERE name = ?', name).toArray()[0]?.value ?? 0; }
   setNumber(name, value) { this.sql.exec('INSERT OR REPLACE INTO info VALUES (?, ?)', name, value); }
+
+  /** 手機傳來的原文在這裡才解析，因為這裡的運算時間上限比較寬 */
+  syncText(text) {
+    let body;
+    try {
+      body = JSON.parse(text);
+      if (!Number.isSafeInteger(body.since) || body.since < 0 || !Number.isSafeInteger(body.epoch ?? 0)) throw new Error('格式不對');
+      checkChanges(body.changes);
+    } catch (err) {
+      return { problem: err instanceof SyntaxError || err instanceof TypeError ? '格式不對' : err.message, status: 400 };
+    }
+    return { text: JSON.stringify(this.sync(body)) };
+  }
+
+  /** AI 的要求；只有 index.js 檢查過登入後才會轉到這裡 */
+  fetch(request) {
+    return handleAi(request, this, { body: new URL(request.url).searchParams.get('body') === '1' });
+  }
 
   /** 套用手機傳來的變動，回傳 since 之後的所有變動。epoch 變了代表雲端清空過，手機要從頭來 */
   sync({ since, epoch, changes }) {
@@ -44,7 +58,7 @@ export class Records extends DurableObject {
   }
 
   epoch() {
-    if (!this.number('epoch')) this.setNumber('epoch', Date.now());
+    if (!this.number('epoch')) this.setNumber('epoch', crypto.getRandomValues(new Uint32Array(1))[0] + 1);
     return this.number('epoch');
   }
 
@@ -53,22 +67,9 @@ export class Records extends DurableObject {
     return { data: applyChanges(emptyData(), rows.map((r) => ({ ...r, value: JSON.parse(r.value) }))), synced: this.number('synced') };
   }
 
-  /** 輸錯太多次就先擋下 */
-  blocked(address) {
-    this.sql.exec('DELETE FROM tries WHERE at < ?', Date.now() - 15 * MINUTE);
-    const count = (where, ...args) => this.sql.exec(`SELECT COUNT(*) AS n FROM tries ${where}`, ...args).one().n;
-    return count('WHERE address = ?', address) >= TRIES.address || count('') >= TRIES.everyone;
-  }
-  failed(address) { this.sql.exec('INSERT INTO tries VALUES (?, ?)', address, Date.now()); }
-
-  addDevice(hash, password) { this.sql.exec('INSERT INTO devices VALUES (?, ?, ?)', hash, password, Date.now()); }
-  hasDevice(hash, password) { return this.sql.exec('SELECT 1 FROM devices WHERE hash = ? AND password = ?', hash, password).toArray().length > 0; }
-  removeDevice(hash) { this.sql.exec('DELETE FROM devices WHERE hash = ?', hash); }
-
   erase() {
     this.ctx.storage.transactionSync(() => {
-      for (const table of ['records', 'devices', 'info']) this.sql.exec(`DELETE FROM ${table}`);
-      this.setNumber('epoch', Date.now());
+      for (const table of ['records', 'info']) this.sql.exec(`DELETE FROM ${table}`);
     });
   }
 }

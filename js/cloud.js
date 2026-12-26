@@ -1,9 +1,10 @@
-// 雲端同步（選用）：連到自己的雲端，之後自動同步。沒有連接時，這個檔案什麼都不會送出去。
+// 帳號與雲端同步（選用）。沒有登入時，這個檔案什麼都不會送出去。
+import { CLOUD_URL } from './config.js';
 import * as L from './lib.js';
 import { applyChanges, fingerprint, keyOf, localChanges, toRecords } from './sync.js';
 
 const $ = (id) => document.getElementById(id);
-const KEY = 'aki-fitness-cloud'; // { url, token, rev, epoch, base, at }，不進備份檔
+const KEY = 'aki-fitness-cloud'; // { url, token, user, rev, epoch, base, at }，不進備份檔；登出後 token 是 null
 const FIRST = { rev: 0, epoch: 0, base: {} };
 const BATCH = 800; // 一次最多傳幾筆
 
@@ -14,6 +15,7 @@ let again = false;
 let timer;
 let lastPull = 0;
 let problem = '';
+let creating = false; // 正在建立帳號，不是登入
 
 function save(next) {
   cloud = next;
@@ -34,7 +36,7 @@ async function call(path, body = {}, { url, token } = cloud) {
     throw new Error('連不上雲端');
   }
   const result = await res.json().catch(() => null);
-  if (!res.ok || !result) throw Object.assign(new Error(result?.error ?? '這個網址不是你的健身雲端'), { status: res.status });
+  if (!res.ok || !result) throw Object.assign(new Error(result?.error ?? '這個網址不是健身雲端'), { status: res.status });
   return result;
 }
 
@@ -86,13 +88,15 @@ function sync() {
   problem = '';
   running = (async () => {
     show('同步中…');
+    const { token } = cloud;
     try {
       do { again = false; await syncOnce(); } while (again && cloud);
       lastPull = Date.now();
       return true;
     } catch (err) {
-      if (cloud && err.status === 401) save({ ...cloud, token: null });
-      if (cloud) problem = err.message;
+      if (cloud?.token !== token) return false; // 途中登出或改過密碼，這個錯誤已經過時
+      if (err.status === 401) save({ ...cloud, token: null });
+      problem = err.message;
       return false;
     } finally {
       running = null;
@@ -119,12 +123,21 @@ function render() {
   $('cloud-form').hidden = on;
   $('cloud-on').hidden = !on;
   $('backup-note').hidden = on; // 已經不只存在手機了
-  $('cloud-intro').hidden = Boolean(cloud);
-  if (cloud && !$('cloud-url').value) $('cloud-url').value = cloud.url;
-  if (!on) { show(cloud ? `${problem || '登入已失效'}。手機上的紀錄都還在，重新輸入密碼就會接著同步。` : ''); return; }
+  $('cloud-url-field').hidden = Boolean(CLOUD_URL);
+  $('cloud-invite-field').hidden = $('cloud-privacy').hidden = !creating;
+  $('cloud-invite').required = creating;
+  $('cloud-password').autocomplete = creating ? 'new-password' : 'current-password';
+  $('cloud-connect').textContent = creating ? '建立帳號' : '登入';
+  $('cloud-mode').textContent = creating ? '已經有帳號？登入' : '第一次用？建立帳號';
+  $('cloud-title').textContent = on ? `帳號：${cloud.user.name}` : '帳號、外接 AI（選用）';
+  $('members').hidden = !cloud?.user?.admin;
+  if (!on) {
+    show(cloud ? `${problem || '已登出'}。手機上的紀錄都還在，登入後會接著同步。` : '');
+    return;
+  }
   const at = cloud.at ? new Date(cloud.at) : null;
   const when = at ? `${L.formatDate(L.localDate(at))} ${L.pad(at.getHours())}:${L.pad(at.getMinutes())}` : '還沒有';
-  show(problem ? `${problem}，紀錄先存在手機，之後會再試。上次同步：${when}` : `已同步：${when}`);
+  show(`${cloud.user.name}，${problem ? `${problem}，紀錄先存在手機，之後會再試。上次同步：${when}` : `已同步：${when}`}`);
   $('ai-url').textContent = `${cloud.url}/mcp`;
 }
 
@@ -151,24 +164,87 @@ function cleanUrl(text) {
   throw new Error('網址不對，應該像 https://….workers.dev');
 }
 
+/** 上次登入的是別人時，先問清楚，免得把兩個人的紀錄混在一起 */
+const mayMix = (user) => !cloud?.user || cloud.user.id === user.id || !toRecords(app.data()).size ||
+  confirm(`這支手機上有${cloud.user.name}的紀錄，登入後會一起存進${user.name}的帳號。要繼續嗎？`);
+
 async function connect(e) {
   e.preventDefault();
   const button = $('cloud-connect');
   button.disabled = true;
-  show('連接中…');
+  show(creating ? '建立中…' : '登入中…');
   try {
-    const url = cleanUrl($('cloud-url').value);
-    const { token } = await call('login', { password: $('cloud-password').value }, { url });
-    const same = cloud?.url === url; // 只是重新登入，接著上次的進度
+    const url = CLOUD_URL || cleanUrl($('cloud-url').value);
+    const { token, user } = await call(creating ? 'register' : 'login', {
+      name: $('cloud-name').value, password: $('cloud-password').value, ...(creating && { invite: $('cloud-invite').value }),
+    }, { url });
+    if (!mayMix(user)) {
+      call('logout', {}, { url, token }).catch(() => {});
+      show('沒有登入，紀錄沒有變動。');
+      return;
+    }
+    const same = cloud?.url === url && cloud.user?.id === user.id; // 同一個人重新登入，接著上次的進度
     problem = '';
-    save({ ...FIRST, ...(same && cloud), url, token });
-    $('cloud-password').value = '';
-    if (await sync()) app.toast('雲端已連接');
-    renderAis();
+    const wasNew = creating;
+    creating = false;
+    save({ ...FIRST, ...(same && cloud), url, token, user });
+    $('cloud-form').reset();
+    if (await sync()) app.toast(wasNew ? `帳號建立好了，${user.name}` : `${user.name}，已登入`);
+    refresh();
   } catch (err) {
     show(err.message);
   } finally {
     button.disabled = false;
+  }
+}
+
+const refresh = () => { renderAis(); renderMembers(); };
+
+// ── 管理朋友 ─────────────────────────────
+
+async function renderMembers() {
+  if (!cloud?.token || !cloud.user.admin) return;
+  try {
+    const { members } = await call('members');
+    $('member-list').innerHTML = members.map((m) => {
+      const name = L.escapeHtml(m.name);
+      const buttons = m.id === cloud.user.id ? '' :
+        ['reset:重設密碼', 'remove:移除'].map((x) => x.split(':')).map(([act, text]) => `<button type="button" class="link" data-member="${L.escapeHtml(m.id)}" data-name="${name}" data-act="${act}" aria-label="${text}：${name}">${text}</button>`).join('');
+      return `<div class="item"><div><b>${name}</b><small>${L.formatDate(L.localDate(new Date(m.created)))} 加入${m.admin ? '・管理的人' : ''}</small></div>${buttons}</div>`;
+    }).join('');
+  } catch (err) {
+    $('member-list').innerHTML = `<p class="empty">${L.escapeHtml(err.message)}，看不到清單。</p>`;
+  }
+}
+
+async function manage(e) {
+  const button = e.target.closest('[data-member]');
+  if (!button) return;
+  const { member: id, name, act } = button.dataset;
+  if (!confirm(act === 'reset' ? `重設${name}的密碼？原本的密碼會失效。` : `移除${name}？雲端上的紀錄會一起刪除，對方手機上的還在。`)) return;
+  button.disabled = true;
+  $('member-note').textContent = '';
+  try {
+    const { password } = await call(`members/${act}`, { id });
+    if (act === 'reset') $('member-note').textContent = `${name}的新密碼：${password}　請私下傳給對方，登入後再自己改掉。離開這頁就看不到了。`;
+    else { app.toast(`已移除${name}`); renderMembers(); }
+  } catch (err) {
+    app.toast(`沒有完成：${err.message}`);
+  }
+  button.disabled = false;
+}
+
+async function changePassword(e) {
+  e.preventDefault();
+  try {
+    const { token } = await call('password', { old: $('password-old').value, password: $('password-new').value });
+    save({ ...cloud, token });
+    $('password-form').reset();
+    $('password-form').closest('details').open = false;
+    app.toast('密碼改好了');
+    renderAis();
+  } catch (err) {
+    app.toast(`沒有改：${err.message}`);
   }
 }
 
@@ -197,42 +273,44 @@ async function revoke(e) {
   }
 }
 
-function forget() {
+function logout() {
+  if (!confirm('要登出嗎？手機和雲端上的紀錄都會留著。')) return;
+  call('logout').catch(() => {}); // 沒有網路也能登出
   clearTimeout(timer);
-  save(null);
   problem = '';
-  $('cloud-url').value = '';
+  save({ ...cloud, token: null }); // 記得上次是誰、同步到哪
   render();
 }
 
-function disconnect() {
-  if (!confirm('這支手機不再同步？手機和雲端上的紀錄都會留著。')) return;
-  call('logout').catch(() => {}); // 沒有網路也能中斷
-  forget();
-}
-
 async function erase() {
-  if (!confirm('刪除雲端上的全部紀錄，並收回所有 AI？手機上的紀錄會留著。')) return;
+  if (!confirm('刪除你的帳號和雲端上的全部紀錄？手機上的紀錄會留著。')) return;
   try {
-    await call('erase');
+    await call('delete');
   } catch (err) {
-    app.toast(`雲端沒有刪除：${err.message}`);
+    app.toast(`沒有刪除：${err.message}`);
     return;
   }
-  forget();
-  app.toast('雲端的紀錄已刪除');
+  clearTimeout(timer);
+  problem = '';
+  save(null);
+  render();
+  app.toast('帳號和雲端紀錄已刪除');
 }
 
 export function initCloud(from) {
   app = from;
   try { cloud = JSON.parse(localStorage.getItem(KEY)); } catch { cloud = null; }
   $('cloud-form').addEventListener('submit', connect);
-  $('cloud-sync').addEventListener('click', () => { sync(); renderAis(); });
+  $('cloud-mode').addEventListener('click', () => { creating = !creating; problem = ''; render(); });
+  $('cloud-sync').addEventListener('click', () => { sync(); refresh(); });
+  $('member-list').addEventListener('click', manage);
+  $('password-form').addEventListener('submit', changePassword);
   $('ai-copy').addEventListener('click', copyAiUrl);
   $('ai-list').addEventListener('click', revoke);
-  $('cloud-off').addEventListener('click', disconnect);
+  $('cloud-off').addEventListener('click', logout);
   $('cloud-erase').addEventListener('click', erase);
-  $('cloud').addEventListener('toggle', () => { if ($('cloud').open) renderAis(); });
+  $('cloud').addEventListener('toggle', () => { if ($('cloud').open) refresh(); else $('member-note').textContent = ''; });
+  if (CLOUD_URL && !cloud?.token) $('cloud').open = true;
   addEventListener('online', sync);
   document.addEventListener('visibilitychange', syncIfStale);
   // 別的分頁同步過，進度要用新的

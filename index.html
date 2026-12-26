@@ -191,20 +191,17 @@
   <section id="tab-log" hidden><div id="log-list"></div></section>
 
   <section id="tab-backup" hidden>
-    <h2>備份</h2>
-    <p id="backup-note">紀錄只存在這支手機的瀏覽器裡。換手機、刪除這個 app 或清除網站資料，紀錄就會消失，建議每週備份一次。</p>
-    <p id="backup-status"></p>
-    <button id="export" class="go">匯出備份檔</button>
-    <h2>還原</h2>
-    <p>還原會補上缺少的紀錄，不會刪掉手機上現有的。</p>
-    <label class="go quiet file">選擇備份檔<input id="restore" type="file" accept=".json,application/json"></label>
-    <details id="cloud"><summary>雲端同步、外接 AI（選用）</summary>
-      <p id="cloud-intro">給有自己架雲端的人用。連接後，重訓、跑步、體重和 InBody 數字會存到你自己的雲端，AI 就能直接讀。照片不會上傳。沒連接的話，紀錄一樣只存在手機。</p>
+    <details id="cloud"><summary id="cloud-title">帳號、外接 AI（選用）</summary>
       <p id="cloud-status" role="status"></p>
       <form id="cloud-form">
-        <label>雲端網址<input id="cloud-url" type="url" inputmode="url" autocomplete="url" autocapitalize="off" placeholder="https://….workers.dev" required></label>
-        <label>雲端密碼<input id="cloud-password" type="password" autocomplete="current-password" required></label>
-        <button id="cloud-connect" class="go">連接</button>
+        <p id="cloud-intro">登入後，紀錄會自動存到雲端，換手機也還在，還能讓你的 AI 直接看。不登入一樣可以用，紀錄只存在這支手機。</p>
+        <label id="cloud-url-field">雲端網址<input id="cloud-url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="https://….workers.dev"></label>
+        <label id="cloud-invite-field" hidden>邀請碼<input id="cloud-invite" autocomplete="off" autocapitalize="off"></label>
+        <label>名字<input id="cloud-name" autocomplete="username" autocapitalize="off" maxlength="20" required></label>
+        <label>密碼<input id="cloud-password" type="password" autocomplete="current-password" required></label>
+        <p id="cloud-privacy" class="soft" hidden>重訓、跑步、體重和 InBody 數字會存到雲端，照片不會。其他朋友看不到你的紀錄；管理的人在 app 裡也看不到，但技術上有辦法打開資料庫。</p>
+        <button id="cloud-connect" class="go">登入</button>
+        <button type="button" id="cloud-mode" class="link">第一次用？建立帳號</button>
       </form>
       <div id="cloud-on" hidden>
         <button type="button" id="cloud-sync" class="go quiet">立即同步</button>
@@ -213,15 +210,37 @@
         <button type="button" id="ai-copy" class="go quiet">複製網址</button>
         <ol>
           <li>你的 AI 設定 → 連接器 → 新增自訂連接器 → 貼上網址</li>
-          <li>按「連接」→ 輸入雲端密碼 → 按「同意」</li>
+          <li>按「連接」→ 輸入這裡的名字和密碼 → 按「同意」</li>
           <li>回到對話問：「看一下我這週練得怎麼樣？」</li>
         </ol>
         <h2>已連接的 AI</h2>
         <div id="ai-list"></div>
-        <button type="button" id="cloud-off" class="go quiet">這支手機不再同步</button>
-        <button type="button" id="cloud-erase" class="link">刪除雲端上的紀錄</button>
+        <div id="members" hidden>
+          <h2>朋友</h2>
+          <p>把 app 網址和邀請碼傳給朋友，就能自己建立帳號。這裡看不到對方的紀錄。</p>
+          <p id="member-note" role="status"></p>
+          <div id="member-list"></div>
+        </div>
+        <h2>我的帳號</h2>
+        <details><summary>改密碼</summary>
+          <form id="password-form">
+            <label>現在的密碼<input id="password-old" type="password" autocomplete="current-password" required></label>
+            <label>新密碼（至少 8 個字）<input id="password-new" type="password" autocomplete="new-password" minlength="8" required></label>
+            <p class="soft">改完後，其他手機和已連接的 AI 都要重新登入。</p>
+            <button class="go quiet">改密碼</button>
+          </form>
+        </details>
+        <button type="button" id="cloud-off" class="go quiet">登出</button>
+        <button type="button" id="cloud-erase" class="link">刪除帳號和雲端紀錄</button>
       </div>
     </details>
+    <h2>備份</h2>
+    <p id="backup-note">紀錄只存在這支手機的瀏覽器裡。換手機、刪除這個 app 或清除網站資料，紀錄就會消失，建議每週備份一次。</p>
+    <p id="backup-status"></p>
+    <button id="export" class="go">匯出備份檔</button>
+    <h2>還原</h2>
+    <p>還原會補上缺少的紀錄，不會刪掉手機上現有的。</p>
+    <label class="go quiet file">選擇備份檔<input id="restore" type="file" accept=".json,application/json"></label>
   </section>
 </main>
 
