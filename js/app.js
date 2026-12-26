@@ -313,7 +313,7 @@ async function restoreBackup(file) {
 
 // ── 問 Claude ─────────────────────────────
 
-/** 只組文字，不連線：由使用者自己複製、貼到 Claude */
+/** 只組文字，不連線：由使用者自己貼到 Claude Duet（Duet 沒有公開能直接開啟某個對話的連結） */
 function renderAsk() {
   $('ask-text').value = L.buildPrompt(data, {
     today: L.localDate(),
@@ -329,12 +329,12 @@ function renderAsk() {
 async function copyAsk() {
   try {
     await navigator.clipboard.writeText($('ask-text').value);
-    $('ask-result').textContent = '已複製。打開 Claude 後，長按輸入框選「貼上」再送出。';
+    $('ask-result').textContent = '已複製。打開 Claude Duet，進入「健康」對話，長按輸入框選「貼上」再送出。';
   } catch {
     $('ask-preview').open = true;
     $('ask-text').focus();
     $('ask-text').select();
-    $('ask-result').textContent = '沒辦法自動複製。上面的文字已經選好，請按「拷貝」，再到 Claude 貼上。';
+    $('ask-result').textContent = '沒辦法自動複製。上面的文字已經選好，請按「拷貝」，再到 Claude Duet 的「健康」對話貼上。';
   }
   $('ask-done').hidden = false;
   $('ask-done').scrollIntoView({ block: 'nearest' });
@@ -398,6 +398,14 @@ $('ask-close').addEventListener('click', () => $('ask-dialog').close());
 $('ask-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.target.close(); });
 $('ask-form').addEventListener('input', renderAsk);
 $('ask-form').addEventListener('submit', (e) => { e.preventDefault(); copyAsk(); });
+$('ask-share').hidden = !navigator.share;
+$('ask-share').addEventListener('click', async () => {
+  try {
+    await navigator.share({ text: $('ask-text').value });
+  } catch (err) {
+    if (err.name !== 'AbortError') $('ask-result').textContent = '分享選單打不開。內容已經複製好，請直接到 Claude Duet 貼上。';
+  }
+});
 $('ask-ideas').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;

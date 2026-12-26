@@ -150,7 +150,7 @@
 <dialog id="ask-dialog" aria-labelledby="ask-title">
   <form id="ask-form" class="sheet" autocomplete="off">
     <h2 id="ask-title">問 Claude</h2>
-    <p class="soft">選好要帶的紀錄，複製後到 Claude 貼上。這裡不會自動送出任何資料。</p>
+    <p class="soft">選好要帶的紀錄，複製後貼到 Claude Duet 的「健康」對話。這裡不會自動送出任何資料。</p>
     <label>你的問題<textarea id="ask-question" rows="3" maxlength="2000" placeholder="不填就請 Claude 安排下週的訓練"></textarea></label>
     <div id="ask-ideas">
       <button type="button">幫我排明天的重訓，避開最近剛練過的部位</button>
@@ -166,7 +166,7 @@
     <details id="ask-preview"><summary>看會複製的內容</summary><textarea id="ask-text" rows="10" readonly aria-label="會複製的內容"></textarea></details>
     <button class="go">複製</button>
     <div id="ask-done" role="status" hidden><p id="ask-result"></p>
-      <a class="go" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">打開 Claude</a></div>
+      <button type="button" id="ask-share" class="go">用分享選單傳送</button></div>
     <button type="button" id="ask-close" class="go quiet">關閉</button>
   </form>
 </dialog>
