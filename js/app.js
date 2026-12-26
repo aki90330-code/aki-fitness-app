@@ -433,7 +433,7 @@ async function restoreBackup(file) {
   }
 }
 
-// ── 問 AI ─────────────────────────────
+// ── 問你的 AI ─────────────────────────────
 
 /** 只組文字，不連線：由使用者自己分享或貼到 AI */
 function renderAsk() {
