@@ -17,7 +17,8 @@ p{margin:0 0 12px}
 main{padding-top:0;padding-bottom:32px}
 label,legend{font-size:14px;font-weight:600}
 input,select{display:block;width:100%;min-height:48px;margin-top:4px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit;font-size:16px;font-weight:500}
-input[type=date]{-webkit-appearance:none;appearance:none}
+input[type=date]{-webkit-appearance:none;appearance:none;display:flex;align-items:center;height:48px;white-space:nowrap}
+input::-webkit-date-and-time-value{margin:0;text-align:left;white-space:nowrap}
 button,.file{font:inherit;cursor:pointer;touch-action:manipulation}
 :focus-visible,.file:focus-within{outline:3px solid var(--yellow);outline-offset:2px}
 .row{display:flex;gap:12px;align-items:flex-end}
@@ -31,7 +32,10 @@ fieldset{border:0;margin:12px 0;padding:0}
 
 .platform{background:var(--floor);color:#f7f1ee;margin-inline:calc(50% - 50vw);padding:18px max(16px,calc(50vw - 300px)) 20px;color-scheme:dark}
 .platform input,.platform select{background:#38302d;border-color:#52463f;color:#fff}
-#lift-date{width:148px}
+/* 兩欄與下方的重量、次數同寬；太窄放不下「2026年12月26日」時改成上下排 */
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pair select{height:48px}
+@media(max-width:359px){.pair{grid-template-columns:minmax(0,1fr)}}
 #barbell{margin:14px 0 0;text-align:center}
 #barbell svg{display:block;width:100%;max-height:130px}
 figcaption{font-size:14px;color:#d8ccc6}

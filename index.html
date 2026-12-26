@@ -28,8 +28,8 @@
 
   <section id="tab-lift">
     <form id="lift-form" class="platform" autocomplete="off">
-      <div class="row">
-        <label class="grow">動作<select id="lift-ex"></select></label>
+      <div class="pair">
+        <label>動作<select id="lift-ex"></select></label>
         <label>日期<input id="lift-date" type="date" required></label>
       </div>
       <figure id="barbell" hidden><svg id="barbell-svg" viewBox="0 0 360 96" role="img"></svg><figcaption id="barbell-text"></figcaption></figure>
@@ -72,7 +72,7 @@
     <details id="manual">
       <summary>手動新增跑步</summary>
       <form id="run-form" autocomplete="off">
-        <div class="row">
+        <div class="pair">
           <label class="grow">日期<input id="run-date" type="date" required></label>
           <label class="grow">距離 km<input id="run-km" inputmode="decimal" maxlength="7" required></label>
         </div>
@@ -94,7 +94,7 @@
     <h2>每週日量體重</h2>
     <p id="weight-status"></p>
     <form id="weight-form" autocomplete="off">
-      <div class="row">
+      <div class="pair">
         <label class="grow">體重 kg<input id="weight-kg" inputmode="decimal" maxlength="6" required></label>
         <label class="grow">日期<input id="weight-date" type="date" required></label>
       </div>
