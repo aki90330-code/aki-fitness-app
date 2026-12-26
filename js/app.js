@@ -175,10 +175,16 @@ function selectExercise(name) {
 
 let dropFrom = null; // 降重前的重量與次數，做完後填回去給下一組用
 
+/** 按鈕寫出現在是第幾組；降重算在同一組裡 */
+function showSetNumber() {
+  const done = L.groupSets(setsOf(currentEx).filter((s) => s.date === $('lift-date').value)).length;
+  $('lift-save').textContent = dropFrom ? '記錄降重' : `記錄第 ${done + 1} 組`;
+}
+
 function setDrop(from) {
   dropFrom = from;
   $('drop-note').hidden = !from;
-  $('lift-save').textContent = from ? '記錄降重' : '記錄這組';
+  showSetNumber();
   $('lift-drop').textContent = from ? '記錄，再降一次' : '記錄，接著降重';
 }
 
@@ -276,11 +282,12 @@ function renderLift() {
   const date = $('lift-date').value;
   const today = date === L.localDate();
   $('lift-day').textContent = today ? '今天的組數' : L.isDate(date) ? `${L.formatDate(date)}的組數` : '組數';
-  const groups = groupBy(data.sets.filter((s) => s.date === date), 'ex');
-  $('lift-list').innerHTML = [...groups].map(([ex, sets]) =>
-    `<h3>${esc(ex)}</h3>${L.groupSets(sets).map((group, i) => group.map((s, j) =>
+  const exercises = [...groupBy(data.sets.filter((s) => s.date === date), 'ex')].map(([ex, sets]) => [ex, L.groupSets(sets)]);
+  showSetNumber();
+  $('lift-list').innerHTML = exercises.map(([ex, groups]) =>
+    `<h3>${esc(ex)}・${groups.length} 組</h3>${groups.map((group, i) => group.map((s, j) =>
       itemRow('sets', s, `${L.formatLoad(s)} × ${s.reps}`, [`第 ${i + 1} 組`, j ? '降重' : L.goalNote(s), L.rirNote(s)].filter(Boolean).join('・'), 'edit')).join('')).join('')}`,
-  ).join('') || '<p class="empty">還沒有紀錄。選好動作、重量和次數，做完一組就按「記錄這組」。</p>';
+  ).join('') || '<p class="empty">還沒有紀錄。選好動作、重量和次數，做完一組按一次「記錄」，組數會自動累加。</p>';
 }
 
 // ── 跑步 ─────────────────────────────
