@@ -4,6 +4,7 @@ import { initMachines, showMachineLink } from './machine-guide.js';
 import { initOrganize, openOrganize } from './organize.js';
 import { initInfo, renderInfo } from './body.js';
 import { initCalendar, showDates } from './calendar.js';
+import { initCloud, cloudChanged } from './cloud.js';
 import { initRunAi } from './run-ai.js';
 import { initRest, startRest, stopRest } from './rest.js';
 import { load, update, onExternalChange, newId } from './store.js';
@@ -41,6 +42,7 @@ function commit(change) {
     return false;
   }
   render();
+  cloudChanged();
   return true;
 }
 
@@ -719,6 +721,7 @@ initOrganize({
 initMachines({ onUse: selectExercise });
 selectExercise(currentEx);
 initRest();
+if (loaded) initCloud({ data: () => data, commit, toast });
 
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const isApple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);

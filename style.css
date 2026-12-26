@@ -235,3 +235,8 @@ nav button{position:relative;padding:0;font-size:15px;white-space:nowrap}
 #cal-info small{white-space:pre-line;font-size:14px;color:var(--soft)}
 #cal-dialog .go{margin-top:10px}
 #cal-title{outline:none}
+#cloud-form label{display:block;margin-top:14px}
+#cloud-form .go,#cloud-off{margin-top:18px}
+#cloud ol{padding-left:22px}
+#cloud li{margin:8px 0}
+#ai-url{overflow-wrap:anywhere;font-weight:600;user-select:all;-webkit-user-select:all}

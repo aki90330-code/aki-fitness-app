@@ -657,19 +657,12 @@ const dayLabel = (ymd) => `${ymd}（${'日一二三四五六'[asDate(ymd).getDay
 const lapList = (laps, key, label) => (laps?.length > 1 && laps.some((l) => l[key])
   ? `${label} ${laps.map((l) => l[key] ?? '–').join('、')}` : '');
 
-/** 組出要貼給 AI 的文字；weeks 為 0 代表全部。不含跑步標題，因為 Garmin 會把地名放進去 */
-export function buildPrompt(data, { today, question, weeks, lifts, runs, weights }) {
-  const first = asDate(today);
-  first.setDate(first.getDate() - weeks * 7 + 1);
-  const from = weeks ? localDate(first) : '';
-  const recent = (list) => list.filter((x) => x.date >= from && x.date <= today)
+/** 把一段日期內的紀錄寫成 AI 看得懂的文字，每種一段 */
+export function recordSections(data, { from, to, lifts, runs, weights }) {
+  const recent = (list) => list.filter((x) => x.date >= from && x.date <= to)
     .sort((a, b) => ((a.start ?? a.date) < (b.start ?? b.date) ? -1 : (a.start ?? a.date) > (b.start ?? b.date) ? 1 : 0));
   const section = (title, lines) => `## ${title}\n${lines.length ? lines.join('\n') : '這段期間沒有紀錄'}`;
-  const parts = [
-    `以下是我的運動紀錄，今天是 ${dayLabel(today)}。請根據紀錄用繁體中文回答最後的問題，資料不夠判斷時請直接問我。`,
-    `範圍：${weeks ? `${from} 到 ${today}` : '全部紀錄'}`,
-  ];
-
+  const parts = [];
   if (lifts) {
     const days = new Map();
     for (const s of recent(data.sets)) {
@@ -689,6 +682,19 @@ export function buildPrompt(data, { today, question, weeks, lifts, runs, weights
     ].filter(Boolean).join('，'))));
   }
   if (weights) parts.push(section('體重、體脂', recent(data.weights).map((w) => `- ${dayLabel(w.date)}：${[formatBody(w), formatInBody(w)].filter(Boolean).join('・')}`)));
+  return parts;
+}
+
+/** 組出要貼給 AI 的文字；weeks 為 0 代表全部。不含跑步標題，因為 Garmin 會把地名放進去 */
+export function buildPrompt(data, { today, question, weeks, lifts, runs, weights }) {
+  const first = asDate(today);
+  first.setDate(first.getDate() - weeks * 7 + 1);
+  const from = weeks ? localDate(first) : '';
+  const parts = [
+    `以下是我的運動紀錄，今天是 ${dayLabel(today)}。請根據紀錄用繁體中文回答最後的問題，資料不夠判斷時請直接問我。`,
+    `範圍：${weeks ? `${from} 到 ${today}` : '全部紀錄'}`,
+  ];
+  parts.push(...recordSections(data, { from, to: today, lifts, runs, weights }));
   parts.push(`## 我的問題\n${question.trim() || DEFAULT_QUESTION}`);
   return parts.join('\n\n');
 }

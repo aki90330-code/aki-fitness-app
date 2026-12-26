@@ -192,12 +192,36 @@
 
   <section id="tab-backup" hidden>
     <h2>備份</h2>
-    <p>紀錄只存在這支手機的瀏覽器裡。換手機、刪除這個 app 或清除網站資料，紀錄就會消失，建議每週備份一次。</p>
+    <p id="backup-note">紀錄只存在這支手機的瀏覽器裡。換手機、刪除這個 app 或清除網站資料，紀錄就會消失，建議每週備份一次。</p>
     <p id="backup-status"></p>
     <button id="export" class="go">匯出備份檔</button>
     <h2>還原</h2>
     <p>還原會補上缺少的紀錄，不會刪掉手機上現有的。</p>
     <label class="go quiet file">選擇備份檔<input id="restore" type="file" accept=".json,application/json"></label>
+    <details id="cloud"><summary>雲端同步、外接 AI（選用）</summary>
+      <p id="cloud-intro">給有自己架雲端的人用。連接後，重訓、跑步、體重和 InBody 數字會存到你自己的雲端，AI 就能直接讀。照片不會上傳。沒連接的話，紀錄一樣只存在手機。</p>
+      <p id="cloud-status" role="status"></p>
+      <form id="cloud-form">
+        <label>雲端網址<input id="cloud-url" type="url" inputmode="url" autocomplete="url" autocapitalize="off" placeholder="https://….workers.dev" required></label>
+        <label>雲端密碼<input id="cloud-password" type="password" autocomplete="current-password" required></label>
+        <button id="cloud-connect" class="go">連接</button>
+      </form>
+      <div id="cloud-on" hidden>
+        <button type="button" id="cloud-sync" class="go quiet">立即同步</button>
+        <h2>外接 AI</h2>
+        <p id="ai-url"></p>
+        <button type="button" id="ai-copy" class="go quiet">複製網址</button>
+        <ol>
+          <li>你的 AI 設定 → 連接器 → 新增自訂連接器 → 貼上網址</li>
+          <li>按「連接」→ 輸入雲端密碼 → 按「同意」</li>
+          <li>回到對話問：「看一下我這週練得怎麼樣？」</li>
+        </ol>
+        <h2>已連接的 AI</h2>
+        <div id="ai-list"></div>
+        <button type="button" id="cloud-off" class="go quiet">這支手機不再同步</button>
+        <button type="button" id="cloud-erase" class="link">刪除雲端上的紀錄</button>
+      </div>
+    </details>
   </section>
 </main>
 
