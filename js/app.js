@@ -1,5 +1,6 @@
 import * as L from './lib.js';
 import { EXERCISES, BAR_LIFTS } from './exercises.js';
+import { initRest, startRest, stopRest } from './rest.js';
 import { load, update, onExternalChange, newId } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -449,7 +450,13 @@ $('lift-form').addEventListener('submit', (e) => {
   if (!Number.isInteger(reps) || reps < 1) return toast('次數請填 1 以上的整數');
   if (!L.isDate(date)) return toast('請選日期');
   const set = { id: newId(), date, ex: currentEx, kg, reps };
-  if (commit((d) => { d.sets.push(set); })) toast(`已記錄 ${currentEx} ${L.formatKg(kg)} × ${reps}`, () => remove('sets', set.id));
+  if (!commit((d) => { d.sets.push(set); })) return;
+  const live = date === L.localDate(); // 補記過去的日期不需要休息
+  if (live) startRest();
+  toast(`已記錄 ${currentEx} ${L.formatKg(kg)} × ${reps}`, () => {
+    if (live) stopRest();
+    remove('sets', set.id);
+  });
 });
 
 $('run-date').addEventListener('change', (e) => {
@@ -530,6 +537,7 @@ reload();
 currentEx = data.sets.at(-1)?.ex ?? currentEx;
 render();
 selectExercise(currentEx);
+initRest();
 
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const isApple = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);

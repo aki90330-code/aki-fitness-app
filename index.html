@@ -49,6 +49,8 @@
         </div>
       </div>
       <p id="lift-last"></p>
+      <div class="rest-set"><label for="rest-seconds">組間休息</label>
+        <select id="rest-seconds"><option value="0">不計時</option><option value="30">30 秒</option><option value="60">1 分鐘</option><option value="90">1 分 30 秒</option><option value="120">2 分鐘</option><option value="150">2 分 30 秒</option><option value="180">3 分鐘</option><option value="240">4 分鐘</option><option value="300">5 分鐘</option></select></div>
       <button class="go">記錄這組</button>
     </form>
     <h2 id="lift-day">今天</h2>
@@ -117,6 +119,15 @@
     <label class="go quiet file">選擇備份檔<input id="restore" type="file" accept=".json,application/json"></label>
   </section>
 </main>
+
+<div id="rest" role="region" aria-label="組間休息計時" hidden>
+  <div id="rest-fill"></div>
+  <div class="rest-now"><span id="rest-label"></span><b id="rest-time" role="timer"></b></div>
+  <button id="rest-less" aria-label="減少 15 秒">−15</button>
+  <button id="rest-more" aria-label="增加 15 秒">＋15</button>
+  <button id="rest-stop"></button>
+  <span id="rest-status" class="sr" role="status"></span>
+</div>
 
 <nav aria-label="主選單">
   <button data-tab="lift" aria-current="page">重訓</button>

@@ -142,3 +142,13 @@ test('給 Claude 的文字：期間、勾選、不含標題', () => {
   assert.ok(full.endsWith(L.DEFAULT_QUESTION));
   assert.match(L.buildPrompt(L.emptyData(), base), /這段期間沒有紀錄/);
 });
+
+test('組間休息：倒數、結束、逾時收起', () => {
+  const rest = { endAt: 100000, total: 90 };
+  assert.deepEqual(L.restView(rest, 10000), { phase: 'running', left: 90, ratio: 1 });
+  assert.equal(L.restView(rest, 99500).left, 1);
+  assert.deepEqual(L.restView(rest, 100000), { phase: 'done', over: 0, ratio: 0 });
+  assert.equal(L.restView(rest, 112300).over, 12);
+  assert.equal(L.restView(rest, 100000 + 600000).phase, 'idle');
+  assert.equal(L.restView({ endAt: null, total: 0 }, 5).phase, 'idle');
+});

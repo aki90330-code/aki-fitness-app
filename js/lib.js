@@ -359,6 +359,17 @@ export function mergeBackup(current, backup) {
   };
 }
 
+/** 休息結束後繼續顯示超過的時間，10 分鐘後自動收起 */
+const REST_LINGER = 600;
+export function restView({ endAt, total }, now) {
+  if (endAt === null) return { phase: 'idle' };
+  const left = (endAt - now) / 1000;
+  if (left > 0) return { phase: 'running', left: Math.ceil(left), ratio: Math.min(1, left / total) };
+  const over = Math.floor((now - endAt) / 1000);
+  if (over < REST_LINGER) return { phase: 'done', over, ratio: 0 };
+  return { phase: 'idle' };
+}
+
 export const DEFAULT_QUESTION = '請看看我最近的訓練，給我下週的安排建議。';
 
 const dayLabel = (ymd) => `${ymd}（${'日一二三四五六'[asDate(ymd).getDay()]}）`;
