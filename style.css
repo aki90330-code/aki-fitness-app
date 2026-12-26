@@ -181,3 +181,27 @@ textarea{resize:vertical;line-height:1.5}
 .chip.lifted{opacity:.3}
 .ghost{position:fixed;left:0;top:0;width:max-content;max-width:180px;z-index:1;margin:0!important;pointer-events:none;box-shadow:0 8px 24px #0008}
 #organize-status{min-height:1.5em;margin:10px 0}
+.link{min-height:44px;padding:0 4px;border:0;background:none;color:var(--link);font-weight:700;text-decoration:underline}
+nav button{position:relative;padding:0;font-size:15px;white-space:nowrap}
+#weight-due{position:absolute;top:8px;right:4px;margin:0}
+@media(max-width:374px){nav button{font-size:13.5px}}
+#weight-form .pair,#tab-weight>.pair{margin-top:14px}
+#body-more{border-top:0;margin-top:6px}
+#body-more .pair{margin-top:0}
+#weight-form #body-shoot,#body-photo .go{margin-top:10px}
+#body-zoom{display:block;width:100%;padding:0 0 8px;border:0;border-radius:10px;overflow:hidden;background:var(--floor);color:#fff;font-size:14px;font-weight:600}
+#body-img{display:block;width:100%;max-height:320px;object-fit:contain;margin-bottom:6px}
+#body-photo .soft{margin:10px 0 0}
+.part{margin-top:32px}
+.item .open[data-photo]::after{content:"看 InBody 照片"}
+.item .open[data-rm]::after{content:"看訓練重量"}
+#photo-dialog{width:calc(100vw - 24px);max-width:640px;max-height:calc(100dvh - 40px)}
+#photo-box{overflow:auto;max-height:62dvh;margin-bottom:10px;border-radius:10px;background:var(--floor)}
+#photo-img{display:block;width:100%}
+.zoom #photo-img{width:250%;max-width:none}
+#rm-result{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--field)}
+#rm-result p{margin:0}
+.rm-big{font-size:28px;font-weight:800}
+#rm-result table{width:100%;margin-top:8px;border-collapse:collapse}
+#rm-result th{font-size:14px;color:var(--soft);text-align:left}
+#rm-result td,#rm-result th{padding:7px 0;border-top:1px solid var(--line)}

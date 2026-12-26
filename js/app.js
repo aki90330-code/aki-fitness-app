@@ -2,14 +2,15 @@ import * as L from './lib.js';
 import { EXERCISES, BAR_LIFTS } from './exercises.js';
 import { initMachines, showMachineLink } from './machine-guide.js';
 import { initOrganize, openOrganize } from './organize.js';
+import { initInfo, renderInfo } from './body.js';
 import { initRest, startRest, stopRest } from './rest.js';
 import { load, update, onExternalChange, newId } from './store.js';
 
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const esc = L.escapeHtml;
 const NEW_EXERCISE = '__new__';
 const ORGANIZE = '__organize__';
-const TABS = { lift: '重訓', run: '跑步', weight: '體重', log: '歷史', backup: '備份' };
+const TABS = { lift: '重訓', run: '跑步', weight: '個人資訊', log: '歷史', backup: '備份' };
 const PAGE = 60;
 
 let data = L.emptyData();
@@ -264,7 +265,7 @@ const groupBy = (list, key) => {
   return map;
 };
 
-/** open 是點整列時的動作：'run' 看詳細、'edit' 修改 */
+/** open 是點整列時的動作：'run' 看詳細、'edit' 修改、'photo' 看照片 */
 const itemRow = (kind, x, main, sub, open) => {
   const body = `<b>${main}</b>${sub ? `<small>${sub}</small>` : ''}`;
   return `<div class="item">${open ? `<button class="open" data-${open}="${esc(x.id)}">${body}</button>` : `<div>${body}</div>`}` +
@@ -370,24 +371,6 @@ async function importRuns(files) {
   toast([...lines, ...problems].join('\n'));
 }
 
-// ── 體重 ─────────────────────────────
-
-const changeText = (n) => (n === 0 ? '和上次一樣' : `比上次${n > 0 ? '增加' : '減少'} ${Math.abs(n)} kg`);
-
-function renderWeight() {
-  const today = L.localDate();
-  const history = L.weightHistory(data.weights);
-  const doneToday = history.some((w) => w.date === today);
-  const due = L.isSunday(today) && !doneToday;
-  $('weight-due').hidden = !due;
-  $('weight-status').textContent = due ? '今天是週日，記得量體重。'
-    : doneToday ? '今天已經量過了，再記錄一次會更新今天的數字。'
-      : `下次量測：${L.formatDate(L.nextSunday(today))}`;
-  $('weight-list').innerHTML = history.map((w) => itemRow('weights', w, `${w.kg} kg`,
-    [L.formatDate(w.date), w.change === null ? '' : changeText(w.change)].filter(Boolean).join('・'))).join('') ||
-    '<p class="empty">還沒有體重紀錄。每週日量一次，這裡會列出和上次的差距。</p>';
-}
-
 // ── 歷史、摘要、備份 ─────────────────────────────
 
 function renderLog() {
@@ -398,7 +381,7 @@ function renderLog() {
   $('log-list').innerHTML = days.slice(0, logLimit).map((day) => {
     const lifts = [...groupBy(sets.get(day) ?? [], 'ex')].map(([ex, list]) =>
       `<p><b>${esc(ex)}</b>　${L.formatSets(list)}</p>`);
-    const weighed = (weights.get(day) ?? []).map((w) => `<p><b>體重</b>　${w.kg} kg</p>`);
+    const weighed = (weights.get(day) ?? []).map((w) => `<p><b>體重</b>　${L.formatBody(w)}</p>`);
     const ran = (runs.get(day) ?? []).map((r) => `<button class="open" data-run="${esc(r.id)}"><b>跑步</b>　${runLine(r)}</button>`);
     return `<div class="log-day"><h2>${L.formatDate(day)}</h2>${[...weighed, ...ran, ...lifts].join('')}</div>`;
   }).join('') + (days.length > logLimit ? moreButton('log') : '') ||
@@ -486,7 +469,7 @@ function render() {
   renderLift();
   renderLiftHints();
   renderRuns();
-  renderWeight();
+  renderInfo();
   renderLog();
   renderSummary();
 }
@@ -680,23 +663,6 @@ $('weight-date').addEventListener('change', (e) => {
   dateEdited['weight-date'] = e.target.value !== '' && e.target.value !== L.localDate();
   refreshDates();
 });
-$('weight-form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  refreshDates();
-  const kg = readNumber('weight-kg');
-  const date = $('weight-date').value;
-  if (!(kg >= 20 && kg <= 400)) return toast('體重請填 20 到 400 的公斤數');
-  if (!L.isDate(date) || date > L.localDate()) return toast('日期不能晚於今天');
-  const entry = { id: newId(), date, kg };
-  const put = (list) => commit((d) => { d.weights = [...d.weights.filter((w) => w.date !== date), ...list]; });
-  const before = data.weights.filter((w) => w.date === date);
-  if (!put([entry])) return;
-  $('weight-kg').value = '';
-  dateEdited['weight-date'] = false;
-  refreshDates();
-  toast(`${before.length ? '已更新' : '已記錄'} ${L.formatDate(date)} 體重 ${kg} kg`, () => put(before));
-});
-
 $('run-files').addEventListener('change', async (e) => {
   const files = [...e.target.files];
   e.target.value = '';
@@ -718,15 +684,25 @@ document.addEventListener('visibilitychange', () => {
 function reload() {
   try {
     data = load();
+    return true;
   } catch (err) {
     toast(`讀不到紀錄：${err.message}`);
+    return false;
   }
 }
 onExternalChange(() => { reload(); render(); });
 
 refreshDates();
-reload();
+const loaded = reload();
 currentEx = data.sets.at(-1)?.ex ?? currentEx;
+initInfo({
+  data: () => data, commit, toast, itemRow, readNumber,
+  setDate(date) {
+    $('weight-date').value = date ?? '';
+    dateEdited['weight-date'] = date !== null && date !== L.localDate();
+    refreshDates();
+  },
+}, loaded);
 render();
 for (const g of GROUPS) $('ex-group').add(new Option(g, g));
 $('organize-open').addEventListener('click', openOrganize);

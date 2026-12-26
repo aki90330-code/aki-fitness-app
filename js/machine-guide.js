@@ -1,8 +1,8 @@
 // 拍器械 → 對照圖示選出是哪一台 → 看動畫與說明。照片只留在記憶體，關掉就沒了。
 import { GENERAL_CARE, MACHINES, drawMachine, machineFor, machineQuestion, motionAt } from './machines.js';
+import { shrink } from './photo.js';
 
 const $ = (id) => document.getElementById(id);
-const MAX_SIDE = 1600;
 const BREATH = { out: '吐氣', hold: '停一下', back: '吸氣，放慢', rest: '準備下一下' };
 
 let linked = null; // 目前選的動作有沒有對應的器械
@@ -104,33 +104,13 @@ function showGuide(m) {
   play(m);
 }
 
-/** 縮小並重新編碼：傳得快，也順便去掉照片裡的地點資訊 */
-async function shrink(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((done) => { canvas.toBlob(done, 'image/jpeg', 0.85); });
-    if (!blob) throw new Error('no image');
-    return new File([blob], 'machine.jpg', { type: 'image/jpeg' });
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 async function takePhoto(e) {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
   $('machine-status').textContent = '';
   try {
-    setPhoto(await shrink(file));
+    setPhoto(await shrink(file, 1600, 'machine.jpg'));
     const canSend = Boolean(navigator.canShare?.({ files: [photo] }));
     $('machine-ask').hidden = !canSend;
     $('machine-copy').hidden = canSend; // 分享過、或分享不了才需要

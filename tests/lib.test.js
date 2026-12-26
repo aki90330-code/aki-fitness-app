@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/lib.js';
-import { EXERCISES } from '../js/exercises.js';
+import { BODYWEIGHT, EXERCISES } from '../js/exercises.js';
 import { CYCLE, MACHINES, drawMachine, joint, machineFor, machineQuestion, motionAt } from '../js/machines.js';
 
 test('時間與配速', () => {
@@ -248,4 +248,40 @@ test('自訂動作的分類：備份、合併、舊資料', () => {
   assert.deepEqual(at({ 酒杯深蹲: 3 }).customGroups, {});
   const merged = L.mergeBackup(at({ 酒杯深蹲: '腿' }), at({ 酒杯深蹲: '胸', 壺鈴擺盪: '背' })).data;
   assert.deepEqual(merged.customGroups, { 酒杯深蹲: '腿', 壺鈴擺盪: '背' }); // 以手機上的為準
+});
+
+test('體脂與 InBody：差距、文字、驗證、舊資料', () => {
+  const w = (id, date, kg, more) => ({ id, date, kg, ...more });
+  const list = [w('a', '2026-12-13', 71, { fat: 20 }), w('b', '2026-12-20', 70.5), w('c', '2026-12-27', 70, { fat: 19.2, muscle: 32.1, visceral: 6, bmr: 1580, photo: 'p' })];
+  const [now, mid] = L.weightHistory(list);
+  assert.deepEqual([now.change, now.fatChange, mid.fatChange], [-0.5, -0.8, null]); // 體脂跳過沒量的那次
+  assert.equal(L.formatBody(now), '70 kg，體脂 19.2%');
+  assert.equal(L.formatBody(mid), '70.5 kg');
+  assert.equal(L.formatInBody(now), '骨骼肌 32.1 kg・內臟脂肪 6・基礎代謝 1580 大卡');
+  const file = (weights) => JSON.stringify({ ...L.emptyData(), weights });
+  assert.deepEqual(L.parseBackup(file(list)).weights, list);
+  for (const bad of [{ fat: 0 }, { fat: '20' }, { bmr: 9 }, { photo: 5 }]) assert.throws(() => L.parseBackup(file([w('x', '2026-12-13', 70, bad)])), /損壞/);
+});
+
+test('讀 Claude 回覆的 InBody 數值', () => {
+  const want = { date: '2026-12-26', kg: 72.5, fat: 18.2, muscle: 33.1, visceral: 6, bmr: 1650 };
+  assert.deepEqual(L.parseInBody('日期：2026-12-26\n體重：72.5 kg\n體脂率：18.2%\n骨骼肌重：33.1 kg\n內臟脂肪：6 級\n基礎代謝：1,650 大卡'), want);
+  assert.deepEqual(L.parseInBody('- **日期**：2026/12/26\n- **體重**：72.5\n- **體脂肪率**：18.2 %\n- **骨骼肌**：33.1\n- **內臟脂肪級別**：6\n- **基礎代謝率**：1650'), want);
+  assert.deepEqual(L.parseInBody('體重：72.5\n體脂率：看不清楚\n內臟脂肪：（級）\n日期：看不清楚'), { date: null, kg: 72.5, fat: null, muscle: null, visceral: null, bmr: null });
+  assert.equal(L.parseInBody('體重：7250').kg, null);
+  assert.equal(L.parseInBody('你好').kg, null);
+  assert.ok(Object.values(L.parseInBody(L.INBODY_QUESTION)).every((v) => v === null)); // 誤貼問題本身
+});
+
+test('推算 1RM', () => {
+  assert.equal(L.oneRepMax(100, 1), 100);
+  assert.equal(L.oneRepMax(90, 10), 120);
+  assert.equal(L.oneRepMax(100, 4, 2), 120); // 做 4 下還能 2 下，當 6 下算
+  for (const bad of [[100, 11], [100, 9, 2], [100, 5, 4], [0, 5], [100, 0], [100, 2.5], [NaN, 5]]) assert.equal(L.oneRepMax(...bad), null);
+  const s = (ex, kg, reps, more) => ({ id: ex + kg, date: '2026-12-26', ex, kg, reps, ...more });
+  const best = L.bestLifts([s('深蹲', 100, 5), s('深蹲', 90, 10), s('深蹲', 130, 5, { drop: true }), s('臥推', 60, 8), s('臥推', 50, 20), s('引體向上', 10, 5)], BODYWEIGHT);
+  assert.deepEqual(best.map((b) => [b.set.ex, b.set.kg, Math.round(b.max)]), [['深蹲', 90, 120], ['臥推', 60, 76]]);
+  assert.deepEqual(L.trainingLoads(120, 'kg').map((r) => [r.percent, r.load, r.reps]), [[90, 107.5, 3], [85, 102.5, 5], [80, 95, 8], [75, 90, 10], [70, 85, 13]]);
+  assert.equal(L.trainingLoads(L.toKg(200, 'lb'), 'lb')[2].load, 160);
+  assert.equal(L.addDays('2026-01-01', -1), '2025-12-31');
 });

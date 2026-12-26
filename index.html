@@ -109,17 +109,54 @@
   </section>
 
   <section id="tab-weight" hidden>
-    <h2>每週日量體重</h2>
+    <h2>體重和體脂</h2>
     <p id="weight-status"></p>
     <form id="weight-form" autocomplete="off">
-      <div class="pair">
-        <label class="grow">體重 kg<input id="weight-kg" inputmode="decimal" maxlength="6" required></label>
-        <label class="grow">日期<input id="weight-date" type="date" required></label>
+      <button type="button" id="body-shoot" class="go quiet">拍 InBody 報告</button>
+      <input id="body-file" type="file" accept="image/*" aria-label="InBody 照片" hidden>
+      <div id="body-photo" hidden>
+        <button type="button" id="body-zoom" aria-label="放大照片"><img id="body-img" alt="InBody 報告"><span>點照片放大</span></button>
+        <p class="soft">看著照片填下面的數字，或傳給 Claude 幫你讀。報告上有姓名，想遮住的話先遮再拍。</p>
+        <button type="button" id="body-ask" class="go quiet">把照片傳給 Claude 讀</button>
+        <button type="button" id="body-copy" class="go quiet">複製要問的文字</button>
+        <button type="button" id="body-paste" class="go quiet">貼上 Claude 的回覆</button>
+        <div id="body-reply" hidden><label>Claude 的回覆<textarea id="body-reply-text" rows="4"></textarea></label>
+          <button type="button" id="body-reply-use" class="go quiet">填入數字</button></div>
+        <p id="body-status" class="soft" role="status"></p>
+        <div class="row"><button type="button" id="body-again" class="link">重拍</button><button type="button" id="body-drop" class="link">不用這張</button></div>
       </div>
-      <button class="go">記錄體重</button>
+      <div class="pair">
+        <label>體重 kg<input id="weight-kg" inputmode="decimal" maxlength="6" required></label>
+        <label>日期<input id="weight-date" type="date" required></label>
+      </div>
+      <div class="pair">
+        <label>體脂率 %<input id="body-fat" inputmode="decimal" maxlength="5" placeholder="可不填"></label>
+        <label>骨骼肌重 kg<input id="body-muscle" inputmode="decimal" maxlength="5" placeholder="可不填"></label>
+      </div>
+      <details id="body-more"><summary>內臟脂肪、基礎代謝</summary>
+        <div class="pair">
+          <label>內臟脂肪（級）<input id="body-visceral" inputmode="decimal" maxlength="4" placeholder="可不填"></label>
+          <label>基礎代謝（大卡）<input id="body-bmr" inputmode="numeric" maxlength="5" placeholder="可不填"></label>
+        </div>
+      </details>
+      <button id="body-save" class="go">記錄</button>
     </form>
-    <h2>體重紀錄</h2>
+    <h3 class="part">量測紀錄</h3>
     <div id="weight-list"></div>
+
+    <h2 id="rm-title" class="part">推算 1RM</h2>
+    <p class="soft">1RM 是只能做 1 下的最大重量。這是公式推算的，拿來抓訓練重量就好，不要直接去試舉。</p>
+    <div class="pair">
+      <label>重量<input id="rm-kg" inputmode="decimal" maxlength="7"></label>
+      <label>單位<select id="rm-unit"><option value="kg">kg</option><option value="lb">lb</option></select></label>
+    </div>
+    <div class="pair">
+      <label>做了幾下<input id="rm-reps" inputmode="numeric" maxlength="2"></label>
+      <label>還能再做幾下<select id="rm-rir"><option value="0">0（力竭）</option><option value="1">1 下</option><option value="2">2 下</option><option value="3">3 下</option></select></label>
+    </div>
+    <div id="rm-result" aria-live="polite" hidden></div>
+    <h3>從你的重訓紀錄推算</h3>
+    <div id="rm-list"></div>
   </section>
 
   <section id="tab-log" hidden><div id="log-list"></div></section>
@@ -147,7 +184,7 @@
 <nav aria-label="主選單">
   <button data-tab="lift" aria-current="page">重訓</button>
   <button data-tab="run">跑步</button>
-  <button data-tab="weight">體重<span id="weight-due" hidden><span>今天要量</span></span></button>
+  <button data-tab="weight">個人資訊<span id="weight-due" hidden><span>今天要量</span></span></button>
   <button data-tab="log">歷史</button>
   <button data-tab="backup">備份</button>
 </nav>
@@ -188,6 +225,13 @@
     <div id="run-extra"></div>
     <button id="run-close" class="go quiet">關閉</button>
   </div>
+</dialog>
+
+<dialog id="photo-dialog" aria-labelledby="photo-title">
+  <h2 id="photo-title"></h2>
+  <div id="photo-box"><img id="photo-img" alt="InBody 報告照片"></div>
+  <p class="soft">點照片可放大或縮小，放大後用手指滑動。照片只存在這支手機，不會放進備份檔。</p>
+  <button type="button" id="photo-close" class="go quiet">關閉</button>
 </dialog>
 
 <dialog id="organize-dialog" aria-labelledby="organize-title">
@@ -231,7 +275,7 @@
     <fieldset id="ask-include"><legend>要帶的紀錄</legend>
       <label><input id="ask-lifts" type="checkbox" checked>重訓</label>
       <label><input id="ask-runs" type="checkbox" checked>跑步</label>
-      <label><input id="ask-weights" type="checkbox">體重</label>
+      <label><input id="ask-weights" type="checkbox">體重、體脂</label>
     </fieldset>
     <label>期間<select id="ask-weeks"><option value="4">最近 4 週</option><option value="12">最近 12 週</option><option value="0">全部</option></select></label>
     <details id="ask-preview"><summary>看會複製的內容</summary><textarea id="ask-text" rows="10" readonly aria-label="會複製的內容"></textarea></details>

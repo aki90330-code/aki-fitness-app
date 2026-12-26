@@ -1,6 +1,6 @@
 // 有網路就用最新版，沒網路（健身房地下室）改用上次存下來的版本。
 const CACHE = 'aki-fitness';
-const FILES = ['./', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/lib.js', 'js/store.js', 'js/rest.js', 'js/exercises.js', 'js/machines.js', 'js/machine-guide.js', 'js/organize.js',
+const FILES = ['./', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/lib.js', 'js/store.js', 'js/rest.js', 'js/exercises.js', 'js/machines.js', 'js/machine-guide.js', 'js/organize.js', 'js/body.js', 'js/photo.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

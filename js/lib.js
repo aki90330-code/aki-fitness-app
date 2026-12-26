@@ -351,7 +351,80 @@ const validRun = (r) => r && isText(r.id, 64) && isDate(r.date) && isNum(r.km, 0
   isNum(r.sec, 1, 1e7) && (r.hr == null || isNum(r.hr, 1, 300)) && isText(r.title ?? '', 500) && validExtra(r.extra) && validLaps(r.laps) &&
   (r.start == null || (isText(r.start, 30) && !Number.isNaN(Date.parse(r.start))));
 
-const validWeight = (w) => w && isText(w.id, 64) && isDate(w.date) && isNum(w.kg, 1, 1000);
+/** 體重以外可以不填的身體數值 */
+export const BODY_FIELDS = [
+  { key: 'fat', label: '體脂率', min: 1, max: 80 },
+  { key: 'muscle', label: '骨骼肌重', min: 1, max: 150 },
+  { key: 'visceral', label: '內臟脂肪', min: 1, max: 60 },
+  { key: 'bmr', label: '基礎代謝', min: 300, max: 6000 },
+];
+const validWeight = (w) => w && isText(w.id, 64) && isDate(w.date) && isNum(w.kg, 1, 1000) &&
+  BODY_FIELDS.every((f) => w[f.key] == null || isNum(w[f.key], f.min, f.max)) && (w.photo == null || isText(w.photo, 64));
+
+export const formatBody = (w) => `${w.kg} kg${w.fat == null ? '' : `，體脂 ${w.fat}%`}`;
+export const formatInBody = (w) => [
+  w.muscle == null ? '' : `骨骼肌 ${w.muscle} kg`,
+  w.visceral == null ? '' : `內臟脂肪 ${w.visceral}`,
+  w.bmr == null ? '' : `基礎代謝 ${w.bmr} 大卡`,
+].filter(Boolean).join('・');
+
+export const INBODY_QUESTION = `請讀這張 InBody 報告的數字，只用下面的格式回覆，一行一個。看不清楚的寫「看不清楚」，不要猜。不用寫出姓名或其他個人資料。
+
+日期：YYYY-MM-DD
+體重：（kg）
+體脂率：（%）
+骨骼肌重：（kg）
+內臟脂肪：（級）
+基礎代謝：（大卡）`;
+
+/** 從 Claude 的回覆找出 InBody 數值；找不到或明顯不合理的就略過 */
+export function parseInBody(text) {
+  const plain = String(text ?? '').replace(/[*_|`]/g, ' ').replace(/(\d),(?=\d{3})/g, '$1');
+  const pick = (name, min, max) => {
+    const n = Number(plain.match(new RegExp(`(?:${name})[^\\d\\n-]{0,16}(\\d+(?:\\.\\d+)?)`, 'i'))?.[1] ?? NaN);
+    return n >= min && n <= max ? n : null;
+  };
+  const day = plain.match(/(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})/);
+  const date = day ? `${day[1]}-${pad(day[2])}-${pad(day[3])}` : null;
+  const names = { fat: '體脂肪?率|體脂肪?百分比|PBF', muscle: '骨骼肌(?:肉)?重?量?|SMM', visceral: '內臟脂肪(?:級別|等級|程度)?', bmr: '基礎代謝(?:率|量)?|BMR' };
+  return {
+    kg: pick('體重', 20, 400), date: date && isDate(date) ? date : null,
+    ...Object.fromEntries(BODY_FIELDS.map((f) => [f.key, pick(names[f.key], f.min, f.max)])),
+  };
+}
+
+// ── 推算 1RM（Epley 公式：重量 ×（1 + 次數 ÷ 30））──
+
+export const MAX_RM_REPS = 10; // 次數越多誤差越大，超過就不估
+/** rir 是還能再做幾下；4 代表「4 下以上」，不知道確切次數所以不估 */
+export function oneRepMax(kg, reps, rir = 0) {
+  const total = reps + (rir ?? 0);
+  if (!(kg > 0) || !Number.isInteger(reps) || reps < 1 || rir === MAX_RIR || total > MAX_RM_REPS) return null;
+  return total === 1 ? kg : kg * (1 + total / 30);
+}
+
+/** 每個動作推算出來最高的一組；降重接著做的部分已經累了，不拿來估 */
+export function bestLifts(sets, skip = new Set()) {
+  const best = new Map();
+  for (const set of sets) {
+    const max = set.drop || skip.has(set.ex) ? null : oneRepMax(set.kg, set.reps, set.rir);
+    if (max !== null && max >= (best.get(set.ex)?.max ?? 0)) best.set(set.ex, { max, set });
+  }
+  return [...best.values()].sort((a, b) => b.max - a.max);
+}
+
+export const trainingLoads = (max, unit) => [90, 85, 80, 75, 70].map((percent) => {
+  const step = unit === 'lb' ? 5 : 2.5;
+  return { percent, load: Math.round((fromKg(max, unit) * percent) / 100 / step) * step, reps: Math.round(30 * (100 / percent - 1)) };
+});
+
+export function addDays(ymd, days) {
+  const d = asDate(ymd);
+  d.setDate(d.getDate() + days);
+  return localDate(d);
+}
+
+export const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export const isSunday = (ymd) => asDate(ymd).getDay() === 0;
 
@@ -363,10 +436,13 @@ export function nextSunday(ymd) {
 }
 
 /** 由新到舊，附上和前一次量測的差距（第一筆是 null） */
+const fatDiff = (w, before) => (w.fat == null || !before ? null : round(w.fat - before.fat, 1));
 export function weightHistory(weights) {
   const sorted = [...weights].sort((a, b) => (a.date < b.date ? 1 : -1));
   return sorted.map((w, i) => ({
-    ...w, change: sorted[i + 1] ? Math.round((w.kg - sorted[i + 1].kg) * 10) / 10 : null,
+    ...w,
+    change: sorted[i + 1] ? round(w.kg - sorted[i + 1].kg, 1) : null,
+    fatChange: fatDiff(w, sorted.slice(i + 1).find((x) => x.fat != null)),
   }));
 }
 
@@ -457,7 +533,7 @@ export function buildPrompt(data, { today, question, weeks, lifts, runs, weights
       r.laps?.length > 1 ? `每圈配速 ${r.laps.map((l) => formatPace(l.sec, l.km)).join('、')}` : '',
     ].filter(Boolean).join('，'))));
   }
-  if (weights) parts.push(section('體重', recent(data.weights).map((w) => `- ${dayLabel(w.date)}：${w.kg} kg`)));
+  if (weights) parts.push(section('體重、體脂', recent(data.weights).map((w) => `- ${dayLabel(w.date)}：${[formatBody(w), formatInBody(w)].filter(Boolean).join('・')}`)));
   parts.push(`## 我的問題\n${question.trim() || DEFAULT_QUESTION}`);
   return parts.join('\n\n');
 }
