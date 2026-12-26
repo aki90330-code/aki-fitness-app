@@ -87,6 +87,35 @@
         <p>只要單筆的話，打開那次跑步，從右上角齒輪選單匯出 TCX，裡面還有每圈的配速、心率、步頻和功率（手錶有記錄才有）。距離單位請設為公里。</p>
       </details>
     </div>
+    <details id="run-ai">
+      <summary>用截圖或連結記錄（請 AI 讀）</summary>
+      <p class="soft">適合手機上只有 Garmin Connect、沒有檔案的時候。有 TCX 就直接匯入，比較準。</p>
+      <button type="button" id="ra-pick" class="go quiet">選 Garmin 截圖（可多張）</button>
+      <input id="ra-files" type="file" accept="image/*" multiple aria-label="Garmin 截圖" hidden>
+      <div id="ra-shots" hidden></div>
+      <label>或貼上活動連結<input id="ra-link" maxlength="500" autocomplete="off" placeholder="https://connect.garmin.com/…"></label>
+      <p class="soft">截圖請避開路線地圖。連結要設成公開才打得開，而且不是每家 AI 都讀得到，讀不到就改用截圖。</p>
+      <button type="button" id="ra-send" class="go">傳給你的 AI</button>
+      <button type="button" id="ra-copy" class="go quiet">複製要問的文字</button>
+      <button type="button" id="ra-paste" class="go quiet">貼上 AI 的回覆</button>
+      <p id="ra-status" class="soft" role="status"></p>
+      <div id="ra-reply" hidden><label>AI 的回覆<textarea id="ra-reply-text" rows="5"></textarea></label>
+        <button type="button" id="ra-reply-use" class="go quiet">填入數字</button></div>
+      <form id="ra-form" autocomplete="off" hidden>
+        <h3>對照後再記錄</h3>
+        <p class="soft">AI 可能看錯，請和 Garmin 上的數字比對。不對的直接改，不要的清空。</p>
+        <div class="pair">
+          <label>日期<input id="ra-date" type="date"></label>
+          <label>距離 km<input id="ra-km" inputmode="decimal" maxlength="7"></label>
+          <label>時間<input id="ra-time" maxlength="10" placeholder="22:20"></label>
+          <p id="ra-pace"></p>
+        </div>
+        <div id="ra-fields" class="pair"></div>
+        <p id="ra-check" role="status"></p>
+        <button class="go">記錄這次跑步</button>
+        <button type="button" id="ra-drop" class="link">不記錄</button>
+      </form>
+    </details>
     <details id="manual">
       <summary>手動新增跑步</summary>
       <form id="run-form" autocomplete="off">

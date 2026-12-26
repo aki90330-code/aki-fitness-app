@@ -206,3 +206,11 @@ nav button{position:relative;padding:0;font-size:15px;white-space:nowrap}
 #rm-result table{width:100%;margin-top:8px;border-collapse:collapse}
 #rm-result th{font-size:14px;color:var(--soft);text-align:left}
 #rm-result td,#rm-result th{padding:7px 0;border-top:1px solid var(--line)}
+#run-ai .go{margin-top:10px}
+#run-ai .soft{margin:10px 0}
+#run-ai>label{margin-top:14px}
+#ra-shots{display:flex;gap:8px;margin-top:10px;overflow-x:auto}
+#ra-shots img{height:120px;border-radius:8px}
+#ra-form .pair{margin-top:14px}
+#ra-pace{align-self:end;margin:0;line-height:48px;font-weight:600}
+#ra-check{margin:14px 0 0;white-space:pre-line;font-weight:600}

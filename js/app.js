@@ -3,6 +3,7 @@ import { EXERCISES, BAR_LIFTS } from './exercises.js';
 import { initMachines, showMachineLink } from './machine-guide.js';
 import { initOrganize, openOrganize } from './organize.js';
 import { initInfo, renderInfo } from './body.js';
+import { initRunAi } from './run-ai.js';
 import { initRest, startRest, stopRest } from './rest.js';
 import { load, update, onExternalChange, newId } from './store.js';
 
@@ -307,7 +308,7 @@ function showRun(id) {
   const r = data.runs.find((x) => x.id === id);
   if (!r) return;
   $('run-title').textContent = r.title || '跑步';
-  $('run-when').textContent = [L.formatDate(r.date), r.start?.slice(11, 16), r.src === 'garmin' ? 'Garmin' : '手動新增'].filter(Boolean).join('・');
+  $('run-when').textContent = [L.formatDate(r.date), r.start?.slice(11, 16), { garmin: 'Garmin', ai: 'AI 讀取' }[r.src] ?? '手動新增'].filter(Boolean).join('・');
   const stat = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
   $('run-stats').innerHTML = stat('距離', `${L.formatKm(r.km)} km`) + stat('時間', L.formatDuration(r.sec)) +
     stat('平均配速', L.formatPace(r.sec, r.km)) + stat('平均心率', r.hr ? `${r.hr} bpm` : '–');
@@ -320,11 +321,11 @@ function showRun(id) {
       `<small>${L.formatKm(l.km)} km${l.hr ? `<br>心率 ${l.hr}` : ''}</small>${lapForm(l)}</li>`).join('')}</ol>`
     : `<p class="soft">${r.src === 'garmin'
       ? '沒有每圈數據。CSV 只有整趟的數據；在 Garmin Connect 打開這次跑步、匯出 TCX 再匯入，就會補到這一筆。'
-      : '手動新增的跑步只有基本數據。匯入同一次跑步的 Garmin 檔案，就會補上詳細內容。'}</p>`;
+      : `${r.src === 'ai' ? 'AI 讀取' : '手動新增'}的跑步沒有每圈數據。匯入同一次跑步的 Garmin 檔案，就會補上。`}</p>`;
 
   const extra = r.extra ?? [];
   $('run-extra').innerHTML = extra.length
-    ? `<h3>Garmin 其他數據</h3><dl class="extra">${extra.map(([k, v]) => stat(k, v)).join('')}</dl>` : '';
+    ? `<h3>Garmin 其他數據</h3><dl class="extra">${extra.map(([k, v]) => stat(r.ai?.includes(k) ? `${k}（AI）` : k, v)).join('')}</dl>` : '';
   $('run-dialog').showModal();
   $('run-dialog').scrollTop = 0;
 }
@@ -708,6 +709,7 @@ initInfo({
     refreshDates();
   },
 }, loaded);
+initRunAi({ data: () => data, commit, toast });
 render();
 for (const g of GROUPS) $('ex-group').add(new Option(g, g));
 $('organize-open').addEventListener('click', openOrganize);

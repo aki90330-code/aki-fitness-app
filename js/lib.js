@@ -328,15 +328,27 @@ const richerLaps = (a, b) => (a?.length && a.length === b?.length
   : richer(a, b));
 
 /** 用重複的那筆補上原本缺的內容，例如先匯入 CSV、再匯入 TCX 補每圈配速 */
-const fillIn = (run, more) => ({
-  ...run,
-  start: run.start ?? more.start ?? null,
-  hr: run.hr ?? more.hr ?? null,
-  title: run.title || more.title || '',
-  extra: richer(run.extra, more.extra),
-  laps: richerLaps(run.laps, more.laps),
-});
-const detail = (r) => JSON.stringify([r.start ?? null, r.hr ?? null, r.title || '', r.extra ?? [], r.laps ?? []]);
+function fillIn(run, more) {
+  // AI 讀的數字最不可靠：檔案或自己填的優先，AI 重讀時以新的為準
+  const [main, other] = run.src === 'ai' ? [more, run] : [run, more];
+  const { ai: _, ...rest } = main;
+  const fromAi = (r) => (r.extra ?? []).filter(([label]) => r.ai?.includes(label));
+  const fromFile = (r) => (r.extra ?? []).filter(([label]) => !r.ai?.includes(label));
+  const file = richer(fromFile(main), fromFile(other));
+  const known = new Set(file.map(([label]) => label));
+  const ai = [...new Map([...fromAi(run), ...fromAi(more)])].filter(([label]) => !known.has(label));
+  return {
+    ...rest,
+    id: run.id,
+    start: main.start ?? other.start ?? null,
+    hr: main.hr ?? other.hr ?? null,
+    title: main.title || other.title || '',
+    extra: [...file, ...ai],
+    laps: richerLaps(main.laps, other.laps),
+    ...(ai.length && { ai: ai.map(([label]) => label) }),
+  };
+}
+const detail = (r) => JSON.stringify([r.src, r.km, r.sec, r.start ?? null, r.hr ?? null, r.title || '', r.extra ?? [], r.laps ?? [], r.ai ?? []]);
 
 export function mergeRuns(existing, incoming) {
   const runs = [...existing];
@@ -381,6 +393,7 @@ const validLaps = (list) => list == null || (Array.isArray(list) && list.every((
   (l.cadence == null || isNum(l.cadence, 1, 400)) && (l.watts == null || isNum(l.watts, 1, 5000))));
 const validRun = (r) => r && isText(r.id, 64) && isDate(r.date) && isNum(r.km, 0.001, 2000) &&
   isNum(r.sec, 1, 1e7) && (r.hr == null || isNum(r.hr, 1, 300)) && isText(r.title ?? '', 500) && validExtra(r.extra) && validLaps(r.laps) &&
+  (r.ai == null || (Array.isArray(r.ai) && r.ai.every((label) => isText(label, 60)))) &&
   (r.start == null || (isText(r.start, 30) && !Number.isNaN(Date.parse(r.start))));
 
 /** 體重以外可以不填的身體數值 */
@@ -409,9 +422,13 @@ export const INBODY_QUESTION = `請讀這張 InBody 報告的數字，只用下�
 內臟脂肪：（級）
 基礎代謝：（大卡）`;
 
+/** 去掉 AI 回覆的排版符號；1,650 是千分位，5,05 是 Garmin 中文版的小數點 */
+const plainReply = (text) => String(text ?? '').normalize('NFKC').replace(/[*_`]/g, ' ')
+  .replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(/(\d),(?=\d)/g, '$1.');
+
 /** 從 AI 的回覆找出 InBody 數值；找不到或明顯不合理的就略過 */
 export function parseInBody(text) {
-  const plain = String(text ?? '').replace(/[*_|`]/g, ' ').replace(/(\d),(?=\d{3})/g, '$1');
+  const plain = plainReply(text).replace(/\|/g, ' ');
   const pick = (name, min, max) => {
     const n = Number(plain.match(new RegExp(`(?:${name})[^\\d\\n-]{0,16}(\\d+(?:\\.\\d+)?)`, 'i'))?.[1] ?? NaN);
     return n >= min && n <= max ? n : null;
@@ -422,6 +439,81 @@ export function parseInBody(text) {
   return {
     kg: pick('體重', 20, 400), date: date && isDate(date) ? date : null,
     ...Object.fromEntries(BODY_FIELDS.map((f) => [f.key, pick(names[f.key], f.min, f.max)])),
+  };
+}
+
+// ── 請 AI 讀 Garmin 截圖或連結 ─────────────────────────────
+
+/** 整趟的數據；label 是存下來的名稱，和 Garmin 檔案匯入的一致 */
+export const RUN_FIELDS = [
+  { key: 'hr', label: '平均心率', min: 30, max: 250, unit: '' },
+  { key: 'maxHr', label: '最高心率', names: '最[高大]心率', min: 30, max: 250, unit: '' },
+  { key: 'cadence', label: '平均步頻', min: 50, max: 300, unit: '' },
+  { key: 'maxCadence', label: '最高步頻', names: '最[高大]步頻', min: 50, max: 400, unit: '' },
+  { key: 'watts', label: '平均功率', ask: '瓦', min: 1, max: 2500, unit: ' W' },
+  { key: 'maxWatts', label: '最高功率', names: '最[高大]功率', ask: '瓦', min: 1, max: 5000, unit: ' W' },
+  { key: 'stride', label: '平均步幅', names: '平均步幅(?:長度)?', ask: '公尺', min: 0.2, max: 4, unit: ' 公尺' },
+  { key: 'contact', label: '平均觸地時間', ask: '毫秒', min: 80, max: 600, unit: ' 毫秒' },
+  { key: 'bounce', label: '平均垂直振幅', ask: '公分', min: 1, max: 30, unit: ' 公分' },
+  { key: 'ratio', label: '平均移動效率', names: '平均(?:移動效率|垂直比例?)', ask: '%', min: 1, max: 30, unit: '%' },
+  { key: 'aerobic', label: '有氧訓練效果', names: '有氧(?:訓練效果)?', min: 0, max: 5, unit: '' },
+  { key: 'anaerobic', label: '無氧訓練效果', names: '無氧(?:訓練效果)?', min: 0, max: 5, unit: '' },
+  { key: 'load', label: '運動負荷', names: '(?:運動|訓練)負荷', min: 1, max: 2000, unit: '' },
+  { key: 'climb', label: '總爬升', ask: '公尺', min: 0, max: 20000, unit: ' 公尺' },
+  { key: 'calories', label: '卡路里', names: '(?:總消耗)?卡路里', min: 1, max: 20000, unit: '' },
+];
+
+/** 從分享文字裡找出 Garmin 的連結 */
+export const garminLink = (text) => String(text).match(/https:\/\/(?:connect\.garmin\.(?:com|cn)|gar\.mn)\/[\w\-./?=&%]+/)?.[0] ?? null;
+
+export const runQuestion = (today, link) => `請讀${link ? '下面連結或' : ''}截圖裡這次跑步的數字，只用下面的格式回覆，一行一個。沒有或看不清楚的寫「沒有」，不要猜，也不要自己計算。${link ? '如果連結打不開，請直接說打不開。' : ''}不用寫出姓名或地點。今天是 ${dayLabel(today)}，日期沒有寫年份就用最近的一次。
+${link ? `\n${link}\n` : ''}
+日期：YYYY-MM-DD
+距離：（公里）
+時間：（時:分:秒）
+平均配速：（每公里 分:秒）
+${RUN_FIELDS.map((f) => `${f.label}：${f.ask ? `（${f.ask}）` : ''}`).join('\n')}`;
+
+/** 22:20、1:05:30、22 分 20 秒 → 秒數；看不懂回傳 NaN */
+export function parseTime(text) {
+  const t = String(text ?? '').normalize('NFKC');
+  const colon = t.match(/(?:(\d+):)?(\d{1,3}):(\d{2}(?:\.\d+)?)/);
+  if (colon) return Number(colon[1] ?? 0) * 3600 + Number(colon[2]) * 60 + Number(colon[3]);
+  const words = t.match(/(?:(\d+)\s*(?:小時|時))?\s*(?:(\d+)\s*分鐘?)?\s*(?:(\d+(?:\.\d+)?)\s*秒)?/g)?.find((m) => /\d/.test(m));
+  const [h, m, s] = ['(?:小時|時)', '分', '秒'].map((unit) => Number(words?.match(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*${unit}`))?.[1] ?? 0));
+  return h * 3600 + m * 60 + s || NaN;
+}
+
+function readDate(text, today) {
+  const full = text.match(/(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})/);
+  const short = text.match(/(\d{1,2})\s*[/月]\s*(\d{1,2})/);
+  const year = Number(today.slice(0, 4));
+  const options = full ? [`${full[1]}-${pad(full[2])}-${pad(full[3])}`]
+    : short ? [year, year - 1].map((y) => `${y}-${pad(short[1])}-${pad(short[2])}`) : [];
+  return options.find((d) => isDate(d) && d <= today) ?? null;
+}
+
+/** 從 AI 的回覆找出跑步數據；找不到或明顯不合理的就是 null */
+export function parseRunReply(text, today) {
+  const lines = new Map();
+  for (const raw of plainReply(text).split('\n')) {
+    const line = raw.replace(/^[\s|\-•·>#]*(?:\d+[.)、]\s*)?/, '');
+    const [, key, value] = line.match(/^([^\d:|=]+)[:|=]?\s*(.*)$/) ?? [];
+    const name = key?.replace(/\([^)]*\)?/g, '').replace(/\s/g, '');
+    if (name && /\d/.test(value) && !lines.has(name)) lines.set(name, value);
+  }
+  const find = (names) => [...lines].find(([name]) => new RegExp(`^(?:${names})$`).test(name))?.[1] ?? '';
+  const pick = (names, min, max) => {
+    const n = Number(find(names).match(/\d+(?:\.\d+)?/)?.[0] ?? NaN);
+    return n >= min && n <= max ? n : null;
+  };
+  const time = (names, min, max) => {
+    const n = parseTime(find(names));
+    return n >= min && n <= max ? n : null;
+  };
+  return {
+    date: readDate(find('日期'), today), km: pick('總?距離', 0.1, 500), sec: time('總?時間', 1, 360000), pace: time('平均配速', 60, 3600),
+    ...Object.fromEntries(RUN_FIELDS.map((f) => [f.key, pick(f.names ?? f.label, f.min, f.max)])),
   };
 }
 

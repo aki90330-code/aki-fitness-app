@@ -308,3 +308,35 @@ test('每圈步頻與功率：換算、補進舊紀錄、備份、給 AI 的文�
   assert.match(ask(again), /每圈心率 145、155，每圈步頻 172、176，每圈功率（瓦） 300、–/);
   assert.doesNotMatch(ask(run), /步頻|功率/);
 });
+
+test('讀 AI 回覆的跑步數據', () => {
+  const today = '2026-12-26';
+  const read = (t) => Object.fromEntries(Object.entries(L.parseRunReply(t, today)).filter(([, v]) => v !== null));
+  const full = { date: '2026-12-23', km: 5.05, sec: 1340, pace: 265, hr: 165, maxHr: 175, cadence: 178, contact: 235.3, aerobic: 4.3, anaerobic: 2.1, load: 187, climb: 1, calories: 1342 };
+  assert.deepEqual(read('日期：2026-12-23\n距離：5.05 公里\n時間：22:20\n平均配速：4:25\n平均心率：165\n最高心率：175 bpm\n平均步頻：178\n平均功率：沒有\n平均觸地時間：235.3 毫秒\n有氧訓練效果：4.3\n無氧訓練效果：2.1\n運動負荷：187\n總爬升：1\n卡路里：1,342'), full);
+  // 粗體、清單、表格、Garmin 中文版的逗號小數、沒寫年份
+  assert.deepEqual(read('- **日期**：12月23日\n- **距離**(公里)：5,05\n1. 時間：0:22:20\n| 最大心率 | 175 |\n| 平均觸地時間（毫秒） | 235,3 |'), { date: '2026-12-23', km: 5.05, sec: 1340, maxHr: 175, contact: 235.3 });
+  assert.deepEqual(read('觸地時間：235\n移動時間：22:13\n距離：505000\n日期：2027-01-01'), {}); // 不把別的時間當總時間；不合理的不收
+  assert.equal(L.parseRunReply('日期：12/30', today).date, '2025-12-30');
+  for (const link of [null, 'https://connect.garmin.com/modern/activity/123']) assert.deepEqual(read(L.runQuestion(today, link)), {}); // 誤貼問題本身
+  assert.deepEqual(['22:20', '1:05:30', '22 分 20 秒', '1小時5分', 'x', ''].map(L.parseTime), [1340, 3930, 1340, 3900, NaN, NaN]);
+  assert.equal(L.garminLink('查看我的跑步活動。 #beatyesterday https://connect.garmin.com/modern/activity/123 '), 'https://connect.garmin.com/modern/activity/123');
+  assert.equal(L.garminLink('https://example.com/connect.garmin.com/1'), null);
+  assert.equal(L.parseInBody('體脂率：18,2').fat, 18.2);
+});
+
+test('AI 讀的跑步：檔案的數字優先，不多記一筆', () => {
+  const ai = { id: 'a', date: '2026-12-23', start: null, km: 5.05, sec: 1340, hr: 160, title: '', src: 'ai', laps: [], extra: [['卡路里', '999'], ['運動負荷', '187']], ai: ['卡路里', '運動負荷'] };
+  const tcx = { id: 't', date: '2026-12-23', start: '2026-12-23T19:10:07', km: 5.049, sec: 1340.3, hr: 165, title: '', src: 'garmin', extra: [['卡路里', '342']], laps: [{ km: 5.049, sec: 1340.3, hr: 165 }] };
+  const want = { ...tcx, extra: [['卡路里', '342'], ['運動負荷', '187']], ai: ['運動負荷'] };
+  const later = L.mergeRuns([tcx], [ai]); // 先有檔案
+  assert.deepEqual([later.added, later.filled, later.runs], [0, 1, [want]]);
+  const first = L.mergeRuns([ai], [tcx]); // 先有 AI，之後才匯入檔案
+  assert.deepEqual([first.added, first.filled, first.runs], [0, 1, [{ ...want, id: 'a' }]]);
+  for (const again of [ai, tcx]) assert.equal(L.mergeRuns(first.runs, [again]).filled, 0);
+  const fixed = L.mergeRuns([ai], [{ ...ai, id: 'b', hr: 165, extra: [['卡路里', '342']], ai: ['卡路里'] }]).runs; // 重讀更正
+  assert.deepEqual([fixed.length, fixed[0].id, fixed[0].hr, fixed[0].extra], [1, 'a', 165, [['卡路里', '342'], ['運動負荷', '187']]]);
+  const file = (run) => JSON.stringify({ ...L.emptyData(), runs: [run] });
+  assert.deepEqual(L.parseBackup(file(want)).runs, [want]);
+  assert.throws(() => L.parseBackup(file({ ...ai, ai: [1] })), /損壞/);
+});
