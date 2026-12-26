@@ -101,7 +101,7 @@ dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .sheet .go{margin-top:18px}
 .head-actions{position:absolute;right:max(16px,calc(50vw - 300px),env(safe-area-inset-right,0px));top:calc(14px + env(safe-area-inset-top,0px));display:grid;gap:7px;width:118px}
 .head-actions button{min-height:44px;padding:0;border:0;border-radius:22px;background:#fff;color:#8f2614;font-weight:800}
-.head-actions #machine-camera{display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid #d9864e;background:#a66534;color:#fff}
+.head-actions #machine-camera{display:flex;align-items:center;justify-content:center;gap:7px}
 #machine-camera svg{width:23px}
 .head-actions button:active{filter:brightness(.88)}
 header{min-height:calc(123px + env(safe-area-inset-top,0px))}
