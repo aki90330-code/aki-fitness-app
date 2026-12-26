@@ -1,0 +1,15 @@
+# 放到 ~/.config/systemd/user/
+[Unit]
+Description=Aki fitness cloud
+
+[Service]
+WorkingDirectory=%h/app
+EnvironmentFile=%h/app/.env
+ExecStart=%h/node/bin/node %h/app/server.mjs
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

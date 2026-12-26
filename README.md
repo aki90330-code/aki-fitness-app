@@ -29,20 +29,29 @@ iPhone 請先「加入主畫面」，再從主畫面打開開始記錄，因為 
 ## 雲端版（選用）
 
 不登入也能用整個 app。架好雲端後，每個人可以用自己的帳號同步紀錄，並讓自己的 AI 透過 MCP 讀取（只能讀）。
-想架自己的雲端，請 fork 這個 repo，並把 `wrangler.jsonc` 的 `APP_ORIGIN` 改成自己的 app 網址。
+伺服器是一個檔案加上 SQLite，需要 Node 22 以上（建議 24），前面要有負責 HTTPS 的反向代理。
 
-1. Cloudflare → Workers & Pages → Create application → Import a repository，選這個 repo，直接部署
-2. 開啟這個 Worker 的 Settings → Variables and Secrets，新增 Secret：名稱 `INVITE_CODE`，值是至少 8 個字的邀請碼
-3. 把 `https://….workers.dev` 填進 `js/config.js`
-4. **自己先建立帳號**：第一個註冊的人是管理的人，可以重設密碼、移除朋友。之後再把邀請碼給朋友
+1. `npm install && npm run build`，把 `dist/server.mjs` 放到主機的 `~/app`，Node 放到 `~/node`
+2. 建立 `~/app/.env`（權限 600），內容見下方
+3. 把 `server/aki-fitness.service` 放到 `~/.config/systemd/user/`，再執行 `systemctl --user enable --now aki-fitness`
+4. 把雲端網址填進 `js/config.js`
+5. **自己先建立帳號**：第一個註冊的人是管理的人，可以重設密碼、移除朋友。之後再把邀請碼給朋友
 
-- 每個人的紀錄存在各自獨立的資料庫；密碼只存 PBKDF2 結果，輸錯太多次會暫時鎖住
+```
+PUBLIC_URL=https://雲端網址
+APP_ORIGIN=https://app所在網址
+INVITE_CODE=至少8個字
+DATA_DIR=/home/帳號/data
+BACKUP_DIR=/home/帳號/backups
+PORT=8120
+```
+
+- 每個人的紀錄存在各自的 SQLite 檔；密碼只存 PBKDF2 結果，輸錯太多次會暫時鎖住
 - 照片不會上傳。體重、體脂會同步，但要在同意頁另外勾選，AI 才看得到
 - 改密碼或重設密碼後，其他手機和 AI 都要重新登入
-- 更換 `INVITE_CODE` 只影響之後的註冊。邀請碼只放在 Cloudflare 的 Secret，不可寫進這個 repo
-- 允許連接的 AI 網域列在 `wrangler.jsonc` 的 `AI_HOSTS`
-
-本機執行：`npm install`，在 `.dev.vars` 寫 `INVITE_CODE=…`，再執行 `npm run dev`。
+- 每天備份一次，留 7 天，和資料放在同一台主機上；刪除帳號時，備份裡的紀錄也會一起刪掉
+- 更換 `INVITE_CODE` 只影響之後的註冊。`.env` 不可放進這個 repo
+- 允許連接的 AI 網域可用 `AI_HOSTS` 更改，預設是 `claude.ai,claude.com,chatgpt.com`
 
 ## 結構
 
@@ -63,5 +72,5 @@ iPhone 請先「加入主畫面」，再從主畫面打開開始記錄，因為 
 | `js/cloud.js` | 帳號、雲端同步與外接 AI 的畫面 |
 | `js/config.js` | 雲端網址 |
 | `js/sync.js` | 同步的資料格式，手機和伺服器共用 |
-| `server/` | 雲端：帳號、同步、給 AI 的工具（Cloudflare Workers） |
+| `server/` | 雲端：帳號、同步、給 AI 的工具（Node、SQLite） |
 | `sw.js` | 離線使用 |

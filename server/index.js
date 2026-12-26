@@ -1,27 +1,23 @@
 // 雲端：每個人用自己的帳號同步紀錄，並讓自己的 AI 用 MCP 讀。要有邀請碼才能註冊。
 import { AuthorizationError, OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { sha256 } from './accounts.js';
+import { handleAi } from './ai.js';
 import { consentPage, html } from './pages.js';
-
-export { Accounts } from './accounts.js';
-export { Records } from './records.js';
 
 const SCOPES = ['fitness:read', 'offline_access'];
 const DAY = 86400;
 const MIN_INVITE = 8;
 const MAX_BODY = 5_000_000;
 
-const accountsOf = (env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('all'));
-const recordsOf = (env, userId) => env.RECORDS.get(env.RECORDS.idFromName(userId));
-const isReady = (env) => typeof env.INVITE_CODE === 'string' && env.INVITE_CODE.length >= MIN_INVITE;
-const addressOf = (request) => request.headers.get('CF-Connecting-IP') ?? 'unknown';
+const isReady = (env) => env.INVITE_CODE.length >= MIN_INVITE;
+const addressOf = (request) => request.headers.get('x-client-address');
 const list = (text) => String(text ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
 // ── AI 連接：同意頁 ─────────────────────────────
 
 async function authorize(request, env) {
   const oauth = env.OAUTH_PROVIDER;
-  if (!isReady(env)) return html('還沒設定邀請碼', `<p>請先在 Cloudflare 設定 INVITE_CODE，至少 ${MIN_INVITE} 個字。</p>`, { status: 503 });
+  if (!isReady(env)) return html('還沒設定邀請碼', `<p>請先在主機上設定 INVITE_CODE，至少 ${MIN_INVITE} 個字。</p>`, { status: 503 });
   if (request.method === 'GET') {
     let asked;
     try {
@@ -45,7 +41,7 @@ async function authorize(request, env) {
     const denied = await oauth.denyConsent(request, handle).catch(() => null);
     return denied ? new Response(null, { status: 302, headers: denied.headers }) : expired();
   }
-  const result = await accountsOf(env).verify({ name: form.get('name'), password: form.get('password'), address: addressOf(request) });
+  const result = await env.store.accounts.verify({ name: form.get('name'), password: form.get('password'), address: addressOf(request) });
   if (result.problem) return html(result.problem, '<p>請按上一頁重新輸入。</p>', { status: result.status });
   const { user } = result;
   const approved = await oauth.approveConsent(request, handle, { scope: SCOPES }).catch(() => null);
@@ -97,10 +93,10 @@ async function revokeAll(env, userId) {
 
 /** 刪除一個人：登入失效 → 清空紀錄 → 收回 AI → 移除帳號。中途失敗可以再按一次 */
 async function removeUser(env, userId) {
-  unwrap(await accountsOf(env).lock(userId));
-  await recordsOf(env, userId).erase();
+  unwrap(env.store.accounts.lock(userId));
+  env.store.removeRecords(userId);
   await revokeAll(env, userId);
-  await accountsOf(env).remove(userId);
+  env.store.accounts.remove(userId);
 }
 
 const publicUser = ({ id, name, admin }) => ({ id, name, admin });
@@ -108,7 +104,7 @@ const publicUser = ({ id, name, admin }) => ({ id, name, admin });
 async function api(request, env, path) {
   if (!isReady(env)) throw new Refused('雲端還沒設定好', 503);
   if (request.method !== 'POST') throw new Refused('不支援', 405);
-  const accounts = accountsOf(env);
+  const accounts = env.store.accounts;
   const address = addressOf(request);
   const text = await readText(request);
 
@@ -120,12 +116,11 @@ async function api(request, env, path) {
 
   const token = request.headers.get('Authorization')?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
   const hash = token && await sha256(token);
-  const user = hash && await accounts.device(hash);
+  const user = hash && accounts.device(hash);
   if (!user) throw new Refused('登入已失效', 401);
 
   if (path === 'sync') {
-    const result = unwrap(await recordsOf(env, user.id).syncText(text));
-    return new Response(result.text, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    return json(unwrap(env.store.records(user.id).syncText(text)));
   }
   const body = parse(text);
   switch (path) {
@@ -146,7 +141,7 @@ async function api(request, env, path) {
       return json({ token: changed.token });
     }
     case 'logout':
-      await accounts.removeDevice(hash);
+      accounts.removeDevice(hash);
       return json({});
     case 'delete':
       await removeUser(env, user.id);
@@ -155,7 +150,7 @@ async function api(request, env, path) {
   }
 
   if (path.startsWith('members') && !user.admin) throw new Refused('只有管理的人可以用', 403);
-  if (path === 'members') return json({ members: await accounts.members() });
+  if (path === 'members') return json({ members: accounts.members() });
   if (path.startsWith('members/') && body.id === user.id) throw new Refused('這裡不能改自己的帳號', 400);
   if (path === 'members/reset') {
     const { password } = unwrap(await accounts.resetPassword(String(body.id)));
@@ -195,7 +190,7 @@ const defaultHandler = {
     if (pathname === '/') {
       return html('健身紀錄雲端', isReady(env)
         ? '<p>雲端準備好了。請到健身 app 的「備份」頁登入。</p>'
-        : `<p>還差一步：到 Cloudflare 設定邀請碼 INVITE_CODE，至少 ${MIN_INVITE} 個字。</p>`);
+        : `<p>還差一步：在主機上設定邀請碼 INVITE_CODE，至少 ${MIN_INVITE} 個字。</p>`);
     }
     return new Response('Not found', { status: 404 });
   },
@@ -204,28 +199,22 @@ const defaultHandler = {
 const aiHandler = {
   async fetch(request, env, ctx) {
     const { user, version, body } = ctx.props ?? {};
-    if (!isReady(env) || !user || !(await accountsOf(env).isCurrent(user, version))) {
+    if (!isReady(env) || !user || !(env.store.accounts.isCurrent(user, version))) {
       return new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } });
     }
-    const url = new URL(request.url);
-    url.search = body === true ? '?body=1' : '';
-    return recordsOf(env, user).fetch(new Request(url, request));
+    if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } }); // 不提供長連線
+    return handleAi(request, env.store.records(user), { body: body === true });
   },
 };
 
-const providers = new Map(); // 網址部署後才知道，所以依收到的網址建立
-function providerFor(origin) {
-  if (!providers.has(origin)) {
-    providers.set(origin, new OAuthProvider({
-      apiRoute: '/mcp', apiHandler: aiHandler, defaultHandler,
-      authorizeEndpoint: '/authorize', tokenEndpoint: '/oauth/token', clientRegistrationEndpoint: '/oauth/register',
-      clientIdMetadataDocumentEnabled: true,
-      scopesSupported: SCOPES, requiredScopes: ['fitness:read'],
-      resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin] },
-      refreshTokenTTL: 90 * DAY, refreshTokenIdleTTL: 90 * DAY, clientRegistrationTTL: 365 * DAY,
-    }));
-  }
-  return providers.get(origin);
+/** env：{ store, OAUTH_KV, INVITE_CODE, PUBLIC_URL, APP_ORIGIN, AI_HOSTS } */
+export function createApp(env) {
+  const provider = new OAuthProvider({
+    apiRoute: '/mcp', apiHandler: aiHandler, defaultHandler,
+    authorizeEndpoint: '/authorize', tokenEndpoint: '/oauth/token', clientRegistrationEndpoint: '/oauth/register',
+    scopesSupported: SCOPES, requiredScopes: ['fitness:read'],
+    resourceMetadata: { resource: `${env.PUBLIC_URL}/mcp`, authorization_servers: [env.PUBLIC_URL] },
+    refreshTokenTTL: 90 * DAY, refreshTokenIdleTTL: 90 * DAY, clientRegistrationTTL: 365 * DAY,
+  });
+  return (request) => provider.fetch(request, { ...env }, { waitUntil: (work) => { Promise.resolve(work).catch(console.error); }, passThroughOnException() {} });
 }
-
-export default { fetch: (request, env, ctx) => providerFor(new URL(request.url).origin).fetch(request, env, ctx) };
