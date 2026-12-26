@@ -17,8 +17,6 @@ p{margin:0 0 12px}
 main{padding-top:0;padding-bottom:32px}
 label,legend{font-size:14px;font-weight:600}
 input,select,textarea{display:block;width:100%;min-height:48px;margin-top:4px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit;font-size:16px;font-weight:500}
-input[type=date]{-webkit-appearance:none;appearance:none;display:flex;align-items:center;height:48px;white-space:nowrap}
-input::-webkit-date-and-time-value{margin:0;text-align:left;white-space:nowrap}
 button,.file{font:inherit;cursor:pointer;touch-action:manipulation}
 :focus-visible,.file:focus-within{outline:3px solid var(--yellow);outline-offset:2px}
 .row{display:flex;gap:12px;align-items:flex-end}
@@ -215,7 +213,7 @@ nav button{position:relative;padding:0;font-size:15px;white-space:nowrap}
 #ra-pace{align-self:end;margin:0;line-height:48px;font-weight:600}
 #ra-check{margin:14px 0 0;white-space:pre-line;font-weight:600}
 .field{font-size:14px;font-weight:600}
-#weight-date-open{display:block;width:100%;height:48px;margin-top:4px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font-size:16px;font-weight:500;text-align:left}
+.date-open{display:block;width:100%;height:48px;margin-top:4px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font-size:16px;font-weight:500;text-align:left}
 .head{display:flex;align-items:center;justify-content:space-between}
 .head h2,.head h3{margin:0}
 #cal-prev,#cal-next{width:48px;height:48px;border:0;background:none;color:var(--link);font-size:32px;line-height:1}
@@ -225,14 +223,15 @@ nav button{position:relative;padding:0;font-size:15px;white-space:nowrap}
 #cal-days button{position:relative;height:46px;padding:0 0 6px;border:2px solid transparent;border-radius:10px;background:none;color:var(--ink);font-size:18px;font-weight:500}
 #cal-days button:disabled{opacity:.35}
 #cal-days .today{border-color:var(--line)}
-#cal-days .measured{font-weight:800}
-#cal-days .measured::after,#cal-key i{width:7px;height:7px;border-radius:50%;background:var(--link)}
-#cal-days .measured::after{content:"";position:absolute;bottom:5px;left:calc(50% - 3.5px)}
+#cal-days .marked{font-weight:800}
+#cal-days .marked::after,#cal-key i{width:7px;height:7px;border-radius:50%;background:var(--link)}
+#cal-days .marked::after{content:"";position:absolute;bottom:5px;left:calc(50% - 3.5px)}
 #cal-days [aria-pressed=true]{background:var(--ink);color:var(--bg)}
-#cal-days .measured[aria-pressed=true]::after{background:var(--track)}
+#cal-days .marked[aria-pressed=true]::after{background:var(--track)}
 #cal-key{display:flex;align-items:center;gap:8px;margin:8px 0 0;font-size:14px;color:var(--soft)}
-#cal-info{min-height:96px;margin:10px 0;padding:12px 14px;border-radius:12px;background:var(--field)}
+#cal-info{min-height:96px;max-height:150px;overflow-y:auto;margin:10px 0;padding:12px 14px;border-radius:12px;background:var(--field)}
 #cal-info>*{display:block}
 #cal-info b{font-size:22px}
-#cal-info small{font-size:14px;color:var(--soft)}
+#cal-info small{white-space:pre-line;font-size:14px;color:var(--soft)}
 #cal-dialog .go{margin-top:10px}
+#cal-title{outline:none}

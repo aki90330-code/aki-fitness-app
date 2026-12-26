@@ -406,8 +406,21 @@ export const BODY_FIELDS = [
 const validWeight = (w) => w && isText(w.id, 64) && isDate(w.date) && isNum(w.kg, 1, 1000) &&
   BODY_FIELDS.every((f) => w[f.key] == null || isNum(w[f.key], f.min, f.max)) && (w.photo == null || isText(w.photo, 64));
 
-/** n 是和上次的差距；第一筆沒有上次，回傳空字串 */
-export const changeText = (n) => (n === null ? '' : n === 0 ? '和上次一樣' : `比上次${n > 0 ? '增加' : '減少'} ${Math.abs(n)} kg`);
+/** 和上次的差距，並寫出上次是哪一天；w 來自 weightHistory，第一筆沒有上次，回傳空字串 */
+export function changeText(w) {
+  const compare = (n, unit, since) => (n === 0 ? `${since ? `和${since}` : ''}一樣` : `${since ? `比${since}` : ''}${n > 0 ? '增加' : '減少'} ${Math.abs(n)}${unit}`);
+  return [
+    w.change !== null && compare(w.change, ' kg', `上次 ${formatDate(w.prev)}`),
+    // 上次沒量體脂時，是和更早的那次比，要另外寫日期
+    w.fatChange !== null && `體脂${compare(w.fatChange, '%', w.fatPrev === w.prev ? '' : ` ${formatDate(w.fatPrev)}`)}`,
+  ].filter(Boolean).join('・');
+}
+
+export const groupBy = (list, key) => {
+  const map = new Map();
+  for (const x of list) map.has(x[key]) ? map.get(x[key]).push(x) : map.set(x[key], [x]);
+  return map;
+};
 
 /** 月曆的格子，從星期日開始；1 號之前用 null 補滿。month 是 YYYY-MM */
 export function monthDays(month) {
@@ -571,14 +584,17 @@ export function nextSunday(ymd) {
 }
 
 /** 由新到舊，附上和前一次量測的差距（第一筆是 null） */
-const fatDiff = (w, before) => (w.fat == null || !before ? null : round(w.fat - before.fat, 1));
 export function weightHistory(weights) {
   const sorted = [...weights].sort((a, b) => (a.date < b.date ? 1 : -1));
-  return sorted.map((w, i) => ({
-    ...w,
-    change: sorted[i + 1] ? round(w.kg - sorted[i + 1].kg, 1) : null,
-    fatChange: fatDiff(w, sorted.slice(i + 1).find((x) => x.fat != null)),
-  }));
+  return sorted.map((w, i) => {
+    const before = sorted[i + 1];
+    const fatBefore = w.fat == null ? undefined : sorted.slice(i + 1).find((x) => x.fat != null);
+    return {
+      ...w,
+      change: before ? round(w.kg - before.kg, 1) : null, prev: before?.date,
+      fatChange: fatBefore ? round(w.fat - fatBefore.fat, 1) : null, fatPrev: fatBefore?.date,
+    };
+  });
 }
 
 /** 驗證備份內容；任何一筆不對就整份拒絕，避免悄悄漏資料 */

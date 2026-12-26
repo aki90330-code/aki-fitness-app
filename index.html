@@ -35,7 +35,7 @@
     <form id="lift-form" class="platform" autocomplete="off">
       <div class="pair">
         <label>動作<select id="lift-ex"></select></label>
-        <label>日期<input id="lift-date" type="date" required></label>
+        <div class="field"><span id="lift-date-label">日期</span><button type="button" id="lift-date-open" class="date-open" data-cal="lift" data-for="lift-date" aria-labelledby="lift-date-label lift-date-open"></button><input id="lift-date" type="hidden"></div>
       </div>
       <button type="button" id="machine-open" hidden></button>
       <button type="button" id="organize-open" hidden></button>
@@ -105,7 +105,7 @@
         <h3>對照後再記錄</h3>
         <p class="soft">AI 可能看錯，請和 Garmin 上的數字比對。不對的直接改，不要的清空。</p>
         <div class="pair">
-          <label>日期<input id="ra-date" type="date"></label>
+          <div class="field"><span id="ra-date-label">日期</span><button type="button" id="ra-date-open" class="date-open" data-cal="run" data-for="ra-date" data-use="選這天" aria-labelledby="ra-date-label ra-date-open"></button><input id="ra-date" type="hidden"></div>
           <label>距離 km<input id="ra-km" inputmode="decimal" maxlength="7"></label>
           <label>時間<input id="ra-time" maxlength="10" placeholder="22:20"></label>
           <p id="ra-pace"></p>
@@ -120,7 +120,7 @@
       <summary>手動新增跑步</summary>
       <form id="run-form" autocomplete="off">
         <div class="pair">
-          <label class="grow">日期<input id="run-date" type="date" required></label>
+          <div class="field"><span id="run-date-label">日期</span><button type="button" id="run-date-open" class="date-open" data-cal="run" data-for="run-date" aria-labelledby="run-date-label run-date-open"></button><input id="run-date" type="hidden"></div>
           <label class="grow">距離 km<input id="run-km" inputmode="decimal" maxlength="7" required></label>
         </div>
         <fieldset class="row"><legend>時間</legend>
@@ -133,7 +133,7 @@
         <button class="go">記錄跑步</button>
       </form>
     </details>
-    <h2>跑步紀錄</h2>
+    <div class="part head"><h2>跑步紀錄</h2><button type="button" class="link" data-cal="run" data-for="run-date">看日曆</button></div>
     <div id="run-list"></div>
   </section>
 
@@ -156,7 +156,7 @@
       </div>
       <div class="pair">
         <label>體重 kg<input id="weight-kg" inputmode="decimal" maxlength="6" required></label>
-        <div class="field"><span id="weight-date-label">日期</span><button type="button" id="weight-date-open" aria-labelledby="weight-date-label weight-date-open"></button><input id="weight-date" type="hidden"></div>
+        <div class="field"><span id="weight-date-label">日期</span><button type="button" id="weight-date-open" class="date-open" data-cal="weight" data-for="weight-date" aria-labelledby="weight-date-label weight-date-open"></button><input id="weight-date" type="hidden"></div>
       </div>
       <div class="pair">
         <label>體脂率 %<input id="body-fat" inputmode="decimal" maxlength="5" placeholder="可不填"></label>
@@ -170,7 +170,7 @@
       </details>
       <button id="body-save" class="go">記錄</button>
     </form>
-    <div class="part head"><h3>量測紀錄</h3><button type="button" id="cal-open" class="link">看日曆</button></div>
+    <div class="part head"><h3>量測紀錄</h3><button type="button" class="link" data-cal="weight" data-for="weight-date">看日曆</button></div>
     <div id="weight-list"></div>
 
     <h2 id="rm-title" class="part">推算 1RM</h2>
@@ -257,12 +257,12 @@
 </dialog>
 
 <dialog id="cal-dialog" aria-labelledby="cal-title">
-  <div class="head"><h2 id="cal-title" aria-live="polite"></h2>
+  <div class="head"><h2 id="cal-title" aria-live="polite" tabindex="-1" autofocus></h2>
     <div><button type="button" id="cal-prev" aria-label="上個月">‹</button><button type="button" id="cal-next" aria-label="下個月">›</button></div></div>
   <div id="cal-week" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
   <div id="cal-days"></div>
-  <p id="cal-key"><i></i>有量體重的日子</p>
-  <div id="cal-info" aria-live="polite"><span id="cal-day"></span><b id="cal-weight"></b><small id="cal-more"></small></div>
+  <p id="cal-key"><i></i><span id="cal-key-text"></span></p>
+  <div id="cal-info" aria-live="polite"><span id="cal-day"></span><b id="cal-main"></b><small id="cal-more"></small></div>
   <button type="button" id="cal-use" class="go"></button>
   <button type="button" id="cal-close" class="go quiet">關閉</button>
 </dialog>

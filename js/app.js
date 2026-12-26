@@ -3,7 +3,7 @@ import { EXERCISES, BAR_LIFTS } from './exercises.js';
 import { initMachines, showMachineLink } from './machine-guide.js';
 import { initOrganize, openOrganize } from './organize.js';
 import { initInfo, renderInfo } from './body.js';
-import { showWeightDate } from './calendar.js';
+import { initCalendar, showDates } from './calendar.js';
 import { initRunAi } from './run-ai.js';
 import { initRest, startRest, stopRest } from './rest.js';
 import { load, update, onExternalChange, newId } from './store.js';
@@ -261,11 +261,7 @@ function renderLiftHints() {
     : '這個動作還沒有先前的紀錄');
 }
 
-const groupBy = (list, key) => {
-  const map = new Map();
-  for (const x of list) map.has(x[key]) ? map.get(x[key]).push(x) : map.set(x[key], [x]);
-  return map;
-};
+const { groupBy } = L;
 
 /** open 是點整列時的動作：'run' 看詳細、'edit' 修改、'photo' 看照片 */
 const itemRow = (kind, x, main, sub, open) => {
@@ -494,7 +490,7 @@ function showTab(tab) {
 /** 沒手動改過日期就跟著今天走，app 開過午夜也不會記錯天 */
 function refreshDates() {
   for (const id of Object.keys(dateEdited)) if (!dateEdited[id]) $(id).value = L.localDate();
-  showWeightDate();
+  showDates();
 }
 
 document.querySelector('nav').addEventListener('click', (e) => {
@@ -571,10 +567,12 @@ $('ex-form').addEventListener('submit', (e) => {
 
 $('lift-kg').addEventListener('input', renderLiftHints);
 for (const b of document.querySelectorAll('[data-unit]')) b.addEventListener('click', () => switchUnit(b.dataset.unit));
-$('lift-date').addEventListener('change', (e) => {
-  endDrop();
-  dateEdited['lift-date'] = e.target.value !== '' && e.target.value !== L.localDate();
+for (const id of Object.keys(dateEdited)) $(id).addEventListener('change', (e) => {
+  dateEdited[id] = e.target.value !== L.localDate();
   refreshDates();
+});
+$('lift-date').addEventListener('change', () => {
+  endDrop();
   renderLift();
   renderLiftHints();
 });
@@ -642,10 +640,6 @@ $('edit-form').addEventListener('submit', (e) => {
   }
 });
 
-$('run-date').addEventListener('change', (e) => {
-  dateEdited['run-date'] = e.target.value !== '' && e.target.value !== L.localDate();
-  refreshDates();
-});
 $('run-form').addEventListener('input', () => {
   $('run-pace').textContent = `配速 ${L.formatPace(readTime(), readNumber('run-km'))}`;
 });
@@ -707,6 +701,13 @@ initInfo({
     refreshDates();
   },
 }, loaded);
+initCalendar({
+  data: () => data,
+  onUse(id) {
+    if (id === 'run-date') $('manual').open = true;
+    $(`${id}-open`).closest('form').scrollIntoView({ block: 'start' });
+  },
+});
 initRunAi({ data: () => data, commit, toast });
 render();
 for (const g of GROUPS) $('ex-group').add(new Option(g, g));

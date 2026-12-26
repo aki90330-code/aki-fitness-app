@@ -1,5 +1,6 @@
 // 跑步頁：把 Garmin 截圖或活動連結交給使用者自己的 AI 讀，再把回覆填回來。截圖不儲存。
 import * as L from './lib.js';
+import { showDates } from './calendar.js';
 import { shrink } from './photo.js';
 import { newId } from './store.js';
 
@@ -77,6 +78,7 @@ function useReply(text) {
     return;
   }
   input('date').value = values.date ?? '';
+  showDates();
   input('km').value = values.km ?? '';
   input('time').value = values.sec == null ? '' : L.formatDuration(values.sec);
   input('hr').value = values.hr ?? '';

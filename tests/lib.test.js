@@ -346,5 +346,15 @@ test('體重日曆的格子', () => {
   assert.deepEqual([dec.indexOf('2026-12-01'), dec.length, dec.at(-1)], [2, 33, '2026-12-31']);
   assert.equal(L.monthDays('2026-02').length, 28); // 剛好從星期日開始
   assert.equal(L.monthDays('2028-02').at(-1), '2028-02-29');
-  assert.deepEqual([null, 0, 0.5, -8.5].map(L.changeText), ['', '和上次一樣', '比上次增加 0.5 kg', '比上次減少 8.5 kg']);
+});
+
+test('和上次的差距會寫出上次的日期', () => {
+  const y = new Date().getFullYear(); // 今年的日期不寫年份
+  const w = (date, kg, fat) => ({ id: date, date, kg, ...(fat && { fat }) });
+  const [d, c, b, a] = [`${y}-03-04`, `${y}-03-03`, `${y}-03-02`, `${y - 1}-08-15`].map(L.formatDate);
+  assert.match(a, new RegExp(`^${y - 1}/8/15`));
+  assert.deepEqual(L.weightHistory([w(`${y - 1}-08-15`, 83, 30), w(`${y}-03-02`, 74.5, 29), w(`${y}-03-03`, 74.5), w(`${y}-03-04`, 75, 28.5)]).map(L.changeText), [
+    `比上次 ${c}增加 0.5 kg・體脂比 ${b}減少 0.5%`, `和上次 ${b}一樣`, `比上次 ${a}減少 8.5 kg・體脂減少 1%`, '',
+  ]);
+  assert.equal(d.startsWith('3/4'), true);
 });
