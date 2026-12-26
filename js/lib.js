@@ -201,12 +201,20 @@ function runFrom(startIso, meters, sec, hr, title, extra, laps) {
   };
 }
 
+const inRange = (n, max) => (n > 0 && n <= max ? Math.round(n) : null);
+
+/** Garmin 記的步頻是單腳、而且捨去小數；軌跡點的平均比較準，兩者對得上時才採用 */
+export function lapCadence(lapAvg, pointValues) {
+  const mean = pointValues.length ? pointValues.reduce((a, b) => a + b, 0) / pointValues.length : 0;
+  return inRange(2 * (mean >= lapAvg && mean < lapAvg + 1 ? mean : lapAvg), 400);
+}
+
 /** TCX：逐圈加總 */
 export function parseTcx(doc) {
   const result = { runs: [], skipped: 0, invalid: 0 };
   for (const act of all(doc, 'Activity')) {
     if (!RUN_TYPE.test(act.getAttribute('Sport') ?? '')) { result.skipped++; continue; }
-    let meters = 0, sec = 0, hrSum = 0, hrSec = 0, calories = 0, maxHr = 0;
+    let meters = 0, sec = 0, hrSum = 0, hrSec = 0, calories = 0, maxHr = 0, maxCadence = 0, maxWatts = 0;
     const laps = [];
     for (const lap of all(act, 'Lap')) {
       const t = Number(childText(lap, 'TotalTimeSeconds')) || 0;
@@ -216,14 +224,32 @@ export function parseTcx(doc) {
       sec += t;
       calories += Number(childText(lap, 'Calories')) || 0;
       maxHr = Math.max(maxHr, Number(childText(lap, 'MaximumHeartRateBpm')) || 0);
-      if (m > 0 && t > 0) laps.push({ km: m / 1000, sec: t, hr: hr || null });
+      const number = (tag) => Number(all(lap, tag)[0]?.textContent) || 0;
+      maxCadence = Math.max(maxCadence, number('MaxRunCadence') * 2);
+      maxWatts = Math.max(maxWatts, number('MaxWatts'));
+      if (m > 0 && t > 0) {
+        const cadence = lapCadence(number('AvgRunCadence'), all(lap, 'RunCadence').map((e) => Number(e.textContent) || 0));
+        const watts = inRange(number('AvgWatts'), 5000);
+        laps.push({ km: m / 1000, sec: t, hr: hr || null, ...(cadence && { cadence }), ...(watts && { watts }) });
+      }
       if (hr) { hrSum += hr * t; hrSec += t; }
     }
-    const extra = [['卡路里', calories], ['最高心率', maxHr]].filter(([, v]) => v).map(([k, v]) => [k, String(v)]);
+    const extra = [
+      ['卡路里', calories], ['最高心率', maxHr],
+      ['平均步頻', lapAverage(laps, 'cadence')], ['最高步頻', maxCadence],
+      ['平均功率', lapAverage(laps, 'watts'), ' W'], ['最高功率', maxWatts, ' W'],
+    ].filter(([, v]) => v).map(([k, v, unit = '']) => [k, `${v}${unit}`]);
     const run = runFrom(childText(act, 'Id'), meters, sec, hrSec ? hrSum / hrSec : 0, '', extra, laps);
     run ? result.runs.push(run) : result.invalid++;
   }
   return result;
+}
+
+/** 各圈依時間加權的平均；沒有資料時回傳 null */
+export function lapAverage(laps, key) {
+  const have = laps.filter((l) => l[key]);
+  const sec = have.reduce((sum, l) => sum + l.sec, 0);
+  return sec ? Math.round(have.reduce((sum, l) => sum + l[key] * l.sec, 0) / sec) : null;
 }
 
 function haversine(a, b) {
@@ -296,6 +322,11 @@ export function sameRun(a, b) {
 
 const richer = (a, b) => ((a?.length ?? 0) >= (b?.length ?? 0) ? a ?? [] : b);
 
+/** 圈數一樣就逐圈補上缺的數據，例如以前匯入時還沒有讀步頻和功率 */
+const richerLaps = (a, b) => (a?.length && a.length === b?.length
+  ? a.map((lap, i) => ({ ...b[i], ...Object.fromEntries(Object.entries(lap).filter(([, v]) => v != null)) }))
+  : richer(a, b));
+
 /** 用重複的那筆補上原本缺的內容，例如先匯入 CSV、再匯入 TCX 補每圈配速 */
 const fillIn = (run, more) => ({
   ...run,
@@ -303,7 +334,7 @@ const fillIn = (run, more) => ({
   hr: run.hr ?? more.hr ?? null,
   title: run.title || more.title || '',
   extra: richer(run.extra, more.extra),
-  laps: richer(run.laps, more.laps),
+  laps: richerLaps(run.laps, more.laps),
 });
 const detail = (r) => JSON.stringify([r.start ?? null, r.hr ?? null, r.title || '', r.extra ?? [], r.laps ?? []]);
 
@@ -346,7 +377,8 @@ const validSet = (s) => s && isText(s.id, 64) && isDate(s.date) && isText(s.ex, 
 const validExtra = (list) => list == null || (Array.isArray(list) && list.every((e) =>
   Array.isArray(e) && e.length === 2 && isText(e[0], 60) && isText(e[1], 60)));
 const validLaps = (list) => list == null || (Array.isArray(list) && list.every((l) =>
-  l && isNum(l.km, 0, 2000) && isNum(l.sec, 0, 1e7) && (l.hr == null || isNum(l.hr, 1, 300))));
+  l && isNum(l.km, 0, 2000) && isNum(l.sec, 0, 1e7) && (l.hr == null || isNum(l.hr, 1, 300)) &&
+  (l.cadence == null || isNum(l.cadence, 1, 400)) && (l.watts == null || isNum(l.watts, 1, 5000))));
 const validRun = (r) => r && isText(r.id, 64) && isDate(r.date) && isNum(r.km, 0.001, 2000) &&
   isNum(r.sec, 1, 1e7) && (r.hr == null || isNum(r.hr, 1, 300)) && isText(r.title ?? '', 500) && validExtra(r.extra) && validLaps(r.laps) &&
   (r.start == null || (isText(r.start, 30) && !Number.isNaN(Date.parse(r.start))));
@@ -503,6 +535,9 @@ export const DEFAULT_QUESTION = '請看看我最近的訓練，給我下週的�
 
 const dayLabel = (ymd) => `${ymd}（${'日一二三四五六'[asDate(ymd).getDay()]}）`;
 
+const lapList = (laps, key, label) => (laps?.length > 1 && laps.some((l) => l[key])
+  ? `${label} ${laps.map((l) => l[key] ?? '–').join('、')}` : '');
+
 /** 組出要貼給 AI 的文字；weeks 為 0 代表全部。不含跑步標題，因為 Garmin 會把地名放進去 */
 export function buildPrompt(data, { today, question, weeks, lifts, runs, weights }) {
   const first = asDate(today);
@@ -531,6 +566,7 @@ export function buildPrompt(data, { today, question, weeks, lifts, runs, weights
       `${formatKm(r.km)} km`, formatDuration(r.sec), `配速 ${formatPace(r.sec, r.km)}`,
       r.hr ? `平均心率 ${r.hr}` : '',
       r.laps?.length > 1 ? `每圈配速 ${r.laps.map((l) => formatPace(l.sec, l.km)).join('、')}` : '',
+      lapList(r.laps, 'hr', '每圈心率'), lapList(r.laps, 'cadence', '每圈步頻'), lapList(r.laps, 'watts', '每圈功率（瓦）'),
     ].filter(Boolean).join('，'))));
   }
   if (weights) parts.push(section('體重、體脂', recent(data.weights).map((w) => `- ${dayLabel(w.date)}：${[formatBody(w), formatInBody(w)].filter(Boolean).join('・')}`)));

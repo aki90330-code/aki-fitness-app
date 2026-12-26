@@ -285,3 +285,26 @@ test('推算 1RM', () => {
   assert.equal(L.trainingLoads(L.toKg(200, 'lb'), 'lb')[2].load, 160);
   assert.equal(L.addDays('2026-01-01', -1), '2025-12-31');
 });
+
+test('每圈步頻與功率：換算、補進舊紀錄、備份、給 AI 的文字', () => {
+  assert.equal(L.lapCadence(85, [85, 85, 86]), 171); // 單腳換成雙腳，用軌跡點補回捨去的小數
+  assert.equal(L.lapCadence(85, [40, 41]), 170); // 對不上就用整圈的數字
+  assert.equal(L.lapCadence(85, []), 170);
+  assert.equal(L.lapCadence(0, []), null);
+  assert.equal(L.lapAverage([{ sec: 100, watts: 400 }, { sec: 300, watts: 200 }, { sec: 50 }], 'watts'), 250);
+  assert.equal(L.lapAverage([{ sec: 100 }], 'watts'), null);
+
+  const run = { id: 'a', date: '2026-12-20', start: '2026-12-20T07:00:00', km: 2, sec: 600, hr: 150, title: '', src: 'garmin', extra: [],
+    laps: [{ km: 1, sec: 310, hr: 145 }, { km: 1, sec: 290, hr: null }] };
+  const again = { ...run, id: 'b', laps: [{ km: 1, sec: 310, hr: 145, cadence: 172, watts: 300 }, { km: 1, sec: 290, hr: 155, cadence: 176 }] };
+  const once = L.mergeRuns([run], [again]);
+  assert.deepEqual([once.added, once.filled], [0, 1]);
+  assert.deepEqual(once.runs[0].laps, again.laps);
+  assert.equal(L.mergeRuns(once.runs, [again]).filled, 0); // 再匯入一次不會又說有補
+  const file = (laps) => JSON.stringify({ ...L.emptyData(), runs: [{ ...run, laps }] });
+  assert.deepEqual(L.parseBackup(file(again.laps)).runs[0].laps, again.laps);
+  assert.throws(() => L.parseBackup(file([{ km: 1, sec: 300, watts: 'x' }])), /損壞/);
+  const ask = (r) => L.buildPrompt({ ...L.emptyData(), runs: [r] }, { today: '2026-12-26', question: '', weeks: 4, runs: true });
+  assert.match(ask(again), /每圈心率 145、155，每圈步頻 172、176，每圈功率（瓦） 300、–/);
+  assert.doesNotMatch(ask(run), /步頻|功率/);
+});

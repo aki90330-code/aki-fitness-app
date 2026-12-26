@@ -298,6 +298,11 @@ function renderRuns() {
     '<p class="empty">還沒有跑步紀錄。從 Garmin 匯入，或手動新增一筆。</p>';
 }
 
+const lapForm = (l) => {
+  const parts = [l.cadence && `步頻 ${l.cadence}`, l.watts && `功率 ${l.watts} W`].filter(Boolean);
+  return parts.length ? `<em>${parts.join('・')}</em>` : '';
+};
+
 function showRun(id) {
   const r = data.runs.find((x) => x.id === id);
   if (!r) return;
@@ -310,11 +315,11 @@ function showRun(id) {
   const laps = r.laps ?? [];
   const fastest = Math.max(...laps.map((l) => l.km / l.sec));
   $('run-laps').innerHTML = laps.length
-    ? `<h3>每圈配速</h3><ol class="laps">${laps.map((l, i) =>
+    ? `<h3>每圈數據</h3><ol class="laps">${laps.map((l, i) =>
       `<li><span>${i + 1}</span><div style="width:${((l.km / l.sec / fastest) * 100).toFixed(1)}%"><b>${L.formatPace(l.sec, l.km)}</b></div>` +
-      `<small>${L.formatKm(l.km)} km${l.hr ? `<br>心率 ${l.hr}` : ''}</small></li>`).join('')}</ol>`
+      `<small>${L.formatKm(l.km)} km${l.hr ? `<br>心率 ${l.hr}` : ''}</small>${lapForm(l)}</li>`).join('')}</ol>`
     : `<p class="soft">${r.src === 'garmin'
-      ? '沒有每圈配速。CSV 只有整趟的數據；在 Garmin Connect 打開這次跑步、匯出 TCX 再匯入，就會補到這一筆。'
+      ? '沒有每圈數據。CSV 只有整趟的數據；在 Garmin Connect 打開這次跑步、匯出 TCX 再匯入，就會補到這一筆。'
       : '手動新增的跑步只有基本數據。匯入同一次跑步的 Garmin 檔案，就會補上詳細內容。'}</p>`;
 
   const extra = r.extra ?? [];

@@ -98,6 +98,7 @@ dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .laps li{display:grid;grid-template-columns:24px minmax(0,1fr) 72px;align-items:center;gap:8px;padding:3px 0}
 .laps div{background:var(--track);color:#fff;border-radius:4px;padding:5px 8px;min-width:88px;white-space:nowrap}
 .laps small{font-size:13px;line-height:1.25;color:var(--soft)}
+.laps em{grid-column:2/-1;margin-top:-5px;font-size:13px;font-style:normal;color:var(--soft)}
 .sheet .go{margin-top:18px}
 .head-actions{position:absolute;right:max(16px,calc(50vw - 300px),env(safe-area-inset-right,0px));top:calc(14px + env(safe-area-inset-top,0px));display:grid;gap:7px;width:118px}
 .head-actions button{min-height:44px;padding:0;border:0;border-radius:22px;background:#fff;color:#8f2614;font-weight:800}
