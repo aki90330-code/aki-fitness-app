@@ -36,14 +36,15 @@
       <figure id="barbell" hidden><svg id="barbell-svg" viewBox="0 0 360 96" role="img"></svg><figcaption id="barbell-text"></figcaption></figure>
       <div class="dials">
         <div class="dial">
-          <label for="lift-kg">重量 kg</label>
-          <div><button type="button" data-step="lift-kg" data-by="-2.5" aria-label="減 2.5 公斤">−</button>
+          <div class="dial-head"><label for="lift-kg">重量</label>
+            <span class="units" role="group" aria-label="重量單位"><button type="button" data-unit="kg" aria-label="公斤 kg" aria-pressed="true">kg</button><button type="button" data-unit="lb" aria-label="磅 lb" aria-pressed="false">lb</button></span></div>
+          <div class="dial-box"><button type="button" data-step="lift-kg" data-by="-2.5" aria-label="減 2.5 公斤">−</button>
           <input id="lift-kg" inputmode="decimal" maxlength="7">
           <button type="button" data-step="lift-kg" data-by="2.5" aria-label="加 2.5 公斤">＋</button></div>
         </div>
         <div class="dial">
-          <label for="lift-reps">次數</label>
-          <div><button type="button" data-step="lift-reps" data-by="-1" aria-label="減 1 次">−</button>
+          <div class="dial-head"><label for="lift-reps">次數</label></div>
+          <div class="dial-box"><button type="button" data-step="lift-reps" data-by="-1" aria-label="減 1 次">−</button>
           <input id="lift-reps" inputmode="numeric" maxlength="4">
           <button type="button" data-step="lift-reps" data-by="1" aria-label="加 1 次">＋</button></div>
         </div>

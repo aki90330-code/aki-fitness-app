@@ -41,11 +41,15 @@ fieldset{border:0;margin:12px 0;padding:0}
 figcaption{font-size:14px;color:#d8ccc6}
 .dials{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin:14px 0 10px}
 .dial{text-align:center}
-.dial>div{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;margin-top:4px;background:#38302d;border-radius:10px;overflow:hidden}
+.dial-head{display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px}
+.units{display:flex;border-radius:8px;overflow:hidden;background:#38302d}
+.dial .units button{min-width:44px;min-height:40px;padding:0 8px;background:none;color:#d8ccc6;font-size:16px;font-weight:700}
+.dial .units [aria-pressed=true]{background:#f7f1ee;color:#231e1c}
+.dial-box{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;margin-top:4px;background:#38302d;border-radius:10px;overflow:hidden}
 .dial input{margin:0;padding:0;height:64px;border:0;border-radius:0;background:none;text-align:center;font-size:27px;font-weight:800}
 .dial button{border:0;background:#52463f;color:#fff;font-size:24px}
 .platform .go{background:var(--yellow);color:#231e1c}
-#lift-last{min-height:1.5em;margin-bottom:10px;font-size:15px;color:#d8ccc6}
+#lift-last{white-space:pre-line;min-height:1.5em;margin-bottom:10px;font-size:15px;color:#d8ccc6}
 
 .item{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:6px 0}
 .item>div{flex:1;overflow-wrap:anywhere}

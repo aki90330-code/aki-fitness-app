@@ -71,32 +71,64 @@ function renderExercises(selected) {
 }
 
 let currentEx = '槓鈴深蹲';
+let unit = 'kg';
+const STEP = { kg: 2.5, lb: 5 };
+const defaultLoad = (ex, u) => (BAR_LIFTS.has(ex) ? L.BAR[u] : 0);
+
+function setUnit(next) {
+  unit = next;
+  for (const b of document.querySelectorAll('[data-unit]')) b.setAttribute('aria-pressed', b.dataset.unit === unit);
+  for (const b of document.querySelectorAll('[data-step="lift-kg"]')) {
+    const less = b.dataset.by.startsWith('-');
+    b.dataset.by = less ? -STEP[unit] : STEP[unit];
+    b.setAttribute('aria-label', `${less ? '減' : '加'} ${STEP[unit]} ${unit === 'lb' ? '磅' : '公斤'}`);
+  }
+}
+
+/** 換單位時一起換算；還沒紀錄的動作若是預設值，就換成該單位的預設（空槓 20 kg／45 lb） */
+function switchUnit(next) {
+  if (next === unit) return;
+  const now = readNumber('lift-kg');
+  if (now >= 0) {
+    const untouched = !setsOf(currentEx).length && now === defaultLoad(currentEx, unit);
+    $('lift-kg').value = untouched ? defaultLoad(currentEx, next) : L.convertLoad(now, unit, next);
+  }
+  setUnit(next);
+  renderLiftHints();
+}
+
 function selectExercise(name) {
   currentEx = name;
   $('lift-ex').value = name;
   const sets = setsOf(name);
   const day = newestDate(sets);
   const last = sets.filter((s) => s.date === day).at(-1);
-  $('lift-kg').value = last ? last.kg : BAR_LIFTS.has(name) ? 20 : 0;
+  setUnit(last?.unit ?? 'kg');
+  $('lift-kg').value = last ? L.fromKg(last.kg, unit) : defaultLoad(name, unit);
   $('lift-reps').value = last ? last.reps : 8;
   renderLiftHints();
 }
 
 const PLATE_LOOK = {
+  45: ['#2464c4', 84, 14], 35: ['#f2c21b', 76, 12],
   25: ['#d8342a', 84, 15], 20: ['#2464c4', 84, 13], 15: ['#f2c21b', 74, 12], 10: ['#2f9a50', 62, 11],
   5: ['#f4f0ec', 48, 9], 2.5: ['#3b3b40', 38, 7], 1.25: ['#a9adb3', 30, 6],
 };
 
-function renderBarbell(kg) {
-  const show = BAR_LIFTS.has(currentEx) && kg >= 0;
+const LB_LOOK = { 25: ['#2f9a50', 64, 11], 10: ['#f4f0ec', 50, 9], 5: ['#3b3b40', 40, 7], 2.5: ['#a9adb3', 32, 6] };
+const plateLook = (p) => (unit === 'lb' && LB_LOOK[p]) || PLATE_LOOK[p];
+
+function renderBarbell(weight) {
+  const show = BAR_LIFTS.has(currentEx) && weight >= 0;
   $('barbell').hidden = !show;
   if (!show) return;
-  const { plates, rest, belowBar } = L.platesPerSide(kg);
-  const total = plates.reduce((w, p) => w + PLATE_LOOK[p][2] + 2, 0);
+  const { plates, rest, belowBar } = L.platesPerSide(weight, unit);
+  const bar = `${L.BAR[unit]} ${unit}`;
+  const total = plates.reduce((w, p) => w + plateLook(p)[2] + 2, 0);
   const scale = Math.min(1, 84 / Math.max(total, 1));
   let x = 0;
   const side = plates.map((p) => {
-    const [fill, h, w] = PLATE_LOOK[p];
+    const [fill, h, w] = plateLook(p);
     const rect = `<rect x="${x * scale}" y="${48 - h / 2}" width="${w * scale}" height="${h}" rx="2.5" fill="${fill}" stroke="#0006"/>` +
       `<rect x="${(x + w - 3) * scale}" y="${50 - h / 2}" width="${2 * scale}" height="${h - 4}" fill="#0003"/>`;
     x += w + 2;
@@ -106,20 +138,22 @@ function renderBarbell(kg) {
   $('barbell-svg').innerHTML =
     `<rect x="70" y="45.5" width="220" height="5" fill="#d5d8dc"/><rect x="70" y="48.5" width="220" height="2" fill="#8d9298"/>` +
     `<g transform="translate(262)">${half}</g><g transform="translate(98) scale(-1 1)">${half}</g>`;
-  const text = belowBar ? '比 20 kg 標準槓鈴還輕'
-    : plates.length ? `每邊 ${plates.join(' + ')} kg，槓心 20 kg${rest ? `（每邊還差 ${rest} kg）` : ''}`
-      : rest ? `槓心 20 kg（每邊還差 ${rest} kg）` : '空槓 20 kg';
+  const text = belowBar ? `比 ${bar} 標準槓鈴還輕`
+    : plates.length ? `每邊 ${plates.join(' + ')} ${unit}，槓心 ${bar}${rest ? `（每邊還差 ${rest} ${unit}）` : ''}`
+      : rest ? `槓心 ${bar}（每邊還差 ${rest} ${unit}）` : `空槓 ${bar}`;
   $('barbell-text').textContent = text;
   $('barbell-svg').setAttribute('aria-label', text);
 }
 
 function renderLiftHints() {
-  renderBarbell(readNumber('lift-kg'));
+  const weight = readNumber('lift-kg');
+  renderBarbell(weight);
+  const equal = unit === 'lb' && weight > 0 ? `${weight} lb 約 ${L.convertLoad(weight, 'lb', 'kg')} kg\n` : '';
   const before = setsOf(currentEx).filter((s) => s.date < $('lift-date').value);
   const day = newestDate(before);
-  $('lift-last').textContent = day
-    ? `上次 ${L.formatDate(day)}：${before.filter((s) => s.date === day).map((s) => `${s.kg > 0 ? s.kg : '自體重'}×${s.reps}`).join('、')}`
-    : '這個動作還沒有先前的紀錄';
+  $('lift-last').textContent = equal + (day
+    ? `上次 ${L.formatDate(day)}：${before.filter((s) => s.date === day).map(L.formatSet).join('、')}`
+    : '這個動作還沒有先前的紀錄');
 }
 
 const groupBy = (list, key) => {
@@ -140,7 +174,7 @@ function renderLift() {
   $('lift-day').textContent = today ? '今天的組數' : L.isDate(date) ? `${L.formatDate(date)}的組數` : '組數';
   const groups = groupBy(data.sets.filter((s) => s.date === date), 'ex');
   $('lift-list').innerHTML = [...groups].map(([ex, sets]) =>
-    `<h3>${esc(ex)}</h3>${sets.map((s, i) => itemRow('sets', s, `${L.formatKg(s.kg)} × ${s.reps}`, `第 ${i + 1} 組`)).join('')}`,
+    `<h3>${esc(ex)}</h3>${sets.map((s, i) => itemRow('sets', s, `${L.formatLoad(s)} × ${s.reps}`, `第 ${i + 1} 組`)).join('')}`,
   ).join('') || '<p class="empty">還沒有紀錄。選好動作、重量和次數，做完一組就按「記錄這組」。</p>';
 }
 
@@ -259,7 +293,7 @@ function renderLog() {
   const days = [...new Set([...sets.keys(), ...runs.keys(), ...weights.keys()])].sort().reverse();
   $('log-list').innerHTML = days.slice(0, logLimit).map((day) => {
     const lifts = [...groupBy(sets.get(day) ?? [], 'ex')].map(([ex, list]) =>
-      `<p><b>${esc(ex)}</b>　${list.map((s) => `${s.kg > 0 ? s.kg : '自體重'}×${s.reps}`).join('、')}</p>`);
+      `<p><b>${esc(ex)}</b>　${list.map(L.formatSet).join('、')}</p>`);
     const weighed = (weights.get(day) ?? []).map((w) => `<p><b>體重</b>　${w.kg} kg</p>`);
     const ran = (runs.get(day) ?? []).map((r) => `<button class="open" data-run="${esc(r.id)}"><b>跑步</b>　${runLine(r)}</button>`);
     return `<div class="log-day"><h2>${L.formatDate(day)}</h2>${[...weighed, ...ran, ...lifts].join('')}</div>`;
@@ -432,6 +466,7 @@ $('ex-form').addEventListener('submit', (e) => {
 });
 
 $('lift-kg').addEventListener('input', renderLiftHints);
+for (const b of document.querySelectorAll('[data-unit]')) b.addEventListener('click', () => switchUnit(b.dataset.unit));
 $('lift-date').addEventListener('change', (e) => {
   dateEdited['lift-date'] = e.target.value !== '' && e.target.value !== L.localDate();
   refreshDates();
@@ -443,17 +478,17 @@ for (const id of ['lift-kg', 'lift-reps']) $(id).addEventListener('focus', (e) =
 $('lift-form').addEventListener('submit', (e) => {
   e.preventDefault();
   refreshDates();
-  const kg = $('lift-kg').value.trim() === '' ? 0 : readNumber('lift-kg');
+  const kg = $('lift-kg').value.trim() === '' ? 0 : L.toKg(readNumber('lift-kg'), unit);
   const reps = readNumber('lift-reps');
   const date = $('lift-date').value;
-  if (!(kg >= 0 && kg <= 2000)) return toast('重量請填 0 到 2000 的數字');
+  if (!(kg >= 0 && kg <= 2000)) return toast('重量請填數字，最多 2000 kg');
   if (!Number.isInteger(reps) || reps < 1) return toast('次數請填 1 以上的整數');
   if (!L.isDate(date)) return toast('請選日期');
-  const set = { id: newId(), date, ex: currentEx, kg, reps };
+  const set = { id: newId(), date, ex: currentEx, kg, unit, reps };
   if (!commit((d) => { d.sets.push(set); })) return;
   const live = date === L.localDate(); // 補記過去的日期不需要休息
   if (live) startRest();
-  toast(`已記錄 ${currentEx} ${L.formatKg(kg)} × ${reps}`, () => {
+  toast(`已記錄 ${currentEx} ${L.formatLoad(set)} × ${reps}`, () => {
     if (live) stopRest();
     remove('sets', set.id);
   });

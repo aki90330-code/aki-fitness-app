@@ -44,7 +44,15 @@ export function formatPace(sec, km) {
 }
 
 export const formatKm = (km) => String(Math.round(km * 100) / 100);
-export const formatKg = (kg) => (kg > 0 ? `${Math.round(kg * 100) / 100} kg` : '自體重');
+const KG_PER_LB = 0.45359237;
+const round = (n, digits) => Math.round(n * 10 ** digits) / 10 ** digits;
+
+/** 重量一律以公斤儲存，另記下當時器材的單位，顯示時換回原本的數字 */
+export const toKg = (value, unit) => (unit === 'lb' ? value * KG_PER_LB : value);
+export const fromKg = (kg, unit) => round(unit === 'lb' ? kg / KG_PER_LB : kg, 2);
+export const convertLoad = (value, from, to) => (from === to ? value : round(fromKg(toKg(value, from), to), 1));
+export const formatLoad = ({ kg, unit = 'kg' }, gap = ' ') => (kg > 0 ? `${fromKg(kg, unit)}${gap}${unit}` : '自體重');
+export const formatSet = (s) => `${formatLoad(s, '')}×${s.reps}`;
 
 /** "1:02:33"、"31:05.4" → 秒；無法辨識回傳 null */
 export function parseDuration(text) {
@@ -273,14 +281,15 @@ export function mergeRuns(existing, incoming) {
   return { runs, added, filled: filled.size, duplicates: incoming.length - added };
 }
 
-const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
+export const BAR = { kg: 20, lb: 45 };
+const PLATES = { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] };
 
-/** 槓鈴單邊要掛的槓片（槓心 20 kg）；rest 是湊不出來的單邊重量 */
-export function platesPerSide(kg, bar = 20) {
-  let rest = (kg - bar) / 2;
+/** 槓鈴單邊要掛的槓片；rest 是湊不出來的單邊重量 */
+export function platesPerSide(weight, unit = 'kg') {
+  let rest = (weight - BAR[unit]) / 2;
   const plates = [];
   if (rest < 0) return { plates, rest: 0, belowBar: true };
-  for (const p of PLATES) {
+  for (const p of PLATES[unit]) {
     while (rest >= p - 1e-9) { plates.push(p); rest -= p; }
   }
   return { plates, rest: Math.round(rest * 1000) / 1000, belowBar: false };
@@ -291,7 +300,7 @@ export const emptyData = () => ({ version: 1, sets: [], runs: [], weights: [], c
 const isNum = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
 const isText = (s, max) => typeof s === 'string' && s.length <= max;
 const validSet = (s) => s && isText(s.id, 64) && isDate(s.date) && isText(s.ex, 60) && s.ex !== '' &&
-  isNum(s.kg, 0, 2000) && Number.isInteger(s.reps) && isNum(s.reps, 1, 10000);
+  isNum(s.kg, 0, 2000) && (s.unit == null || s.unit === 'kg' || s.unit === 'lb') && Number.isInteger(s.reps) && isNum(s.reps, 1, 10000);
 const validExtra = (list) => list == null || (Array.isArray(list) && list.every((e) =>
   Array.isArray(e) && e.length === 2 && isText(e[0], 60) && isText(e[1], 60)));
 const validLaps = (list) => list == null || (Array.isArray(list) && list.every((l) =>
@@ -392,9 +401,9 @@ export function buildPrompt(data, { today, question, weeks, lifts, runs, weights
     for (const s of recent(data.sets)) {
       if (!days.has(s.date)) days.set(s.date, new Map());
       const day = days.get(s.date);
-      day.set(s.ex, [...(day.get(s.ex) ?? []), `${s.kg > 0 ? `${s.kg}kg` : '自體重'}×${s.reps}`]);
+      day.set(s.ex, [...(day.get(s.ex) ?? []), formatSet(s)]);
     }
-    parts.push(section('重訓（重量×次數，每項是一組）', [...days].map(([date, day]) =>
+    parts.push(section('重訓（重量×次數，每項是一組；lb 是磅）', [...days].map(([date, day]) =>
       `- ${dayLabel(date)}：${[...day].map(([ex, sets]) => `${ex} ${sets.join('、')}`).join('；')}`)));
   }
   if (runs) {

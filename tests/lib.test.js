@@ -152,3 +152,18 @@ test('組間休息：倒數、結束、逾時收起', () => {
   assert.equal(L.restView(rest, 100000 + 600000).phase, 'idle');
   assert.equal(L.restView({ endAt: null, total: 0 }, 5).phase, 'idle');
 });
+
+test('公斤與磅', () => {
+  for (const lb of [2.5, 45, 100, 137.5, 225]) assert.equal(L.fromKg(L.toKg(lb, 'lb'), 'lb'), lb);
+  for (const kg of [2.5, 62.5, 100]) assert.equal(L.convertLoad(L.convertLoad(kg, 'kg', 'lb'), 'lb', 'kg'), kg);
+  assert.equal(L.convertLoad(100, 'lb', 'kg'), 45.4);
+  const set = { id: 's', date: '2026-12-26', ex: '滑輪下拉', kg: L.toKg(45, 'lb'), unit: 'lb', reps: 8 };
+  assert.equal(L.formatLoad(set), '45 lb');
+  assert.equal(L.formatSet(set), '45lb×8');
+  assert.equal(L.formatSet({ kg: 60, reps: 5 }), '60kg×5'); // 舊紀錄沒有單位，就是公斤
+  assert.equal(L.formatSet({ kg: 0, unit: 'lb', reps: 5 }), '自體重×5');
+  assert.deepEqual(L.platesPerSide(225, 'lb').plates, [45, 45]);
+  assert.deepEqual(L.platesPerSide(190, 'lb').plates, [45, 25, 2.5]);
+  assert.equal(L.parseBackup(JSON.stringify({ ...L.emptyData(), sets: [set] })).sets[0].unit, 'lb');
+  assert.throws(() => L.parseBackup(JSON.stringify({ ...L.emptyData(), sets: [{ ...set, unit: 'oz' }] })), /損壞/);
+});
