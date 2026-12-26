@@ -1,0 +1,335 @@
+// 純邏輯：日期、時間格式、Garmin 檔案解析、去重、備份驗證。不碰畫面與儲存。
+
+export const pad = (n) => String(n).padStart(2, '0');
+
+/** 本地日期 YYYY-MM-DD（不可用 toISOString，會變成 UTC） */
+export const localDate = (d = new Date()) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+export const localDateTime = (d = new Date()) =>
+  `${localDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+
+const asDate = (ymd) => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+export function isDate(s) {
+  return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && localDate(asDate(s)) === s;
+}
+
+export function formatDate(ymd) {
+  const d = asDate(ymd);
+  const year = d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}/`;
+  return `${year}${d.getMonth() + 1}/${d.getDate()}（${'日一二三四五六'[d.getDay()]}）`;
+}
+
+/** 該日所在週的星期一 */
+export function weekStart(ymd) {
+  const d = asDate(ymd);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return localDate(d);
+}
+
+export function formatDuration(sec) {
+  const s = Math.round(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+export function formatPace(sec, km) {
+  if (!(sec > 0) || !(km > 0)) return '–';
+  return `${formatDuration(sec / km)}/km`;
+}
+
+export const formatKm = (km) => String(Math.round(km * 100) / 100);
+export const formatKg = (kg) => (kg > 0 ? `${Math.round(kg * 100) / 100} kg` : '自體重');
+
+/** "1:02:33"、"31:05.4" → 秒；無法辨識回傳 null */
+export function parseDuration(text) {
+  const t = String(text ?? '').trim();
+  if (!/^\d+(:\d{1,2}){1,2}([.,]\d+)?$/.test(t)) return null;
+  return t.replace(',', '.').split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+}
+
+export function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  const src = text.replace(/^\uFEFF/, '');
+  const endRow = () => {
+    row.push(cell);
+    if (row.some((c) => c.trim() !== '')) rows.push(row);
+    row = [];
+    cell = '';
+  };
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch !== '"') cell += ch;
+      else if (src[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { row.push(cell); cell = ''; } 
+    else if (ch === '\n') endRow();
+    else if (ch !== '\r') cell += ch;
+  }
+  if (cell !== '' || row.length) endRow();
+  return rows;
+}
+
+// Garmin 會依介面語言輸出欄位名稱，欄位順序也改過，所以一律用名稱找。
+const HEADERS = {
+  type: ['activity type', '活動類型', '活动类型'],
+  date: ['date', '日期'],
+  title: ['title', '標題', '标题'],
+  distance: ['distance', '距離', '距离'],
+  time: ['time', '時間', '时间'],
+  hr: ['avg hr', 'average hr', '平均心率'],
+};
+const RUN_TYPE = /\brunning\b|\brun\b|跑/i;
+
+const parseNumber = (text) => {
+  const t = String(text ?? '').replace(/,/g, '').trim();
+  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+};
+
+// 其餘欄位（卡路里、步頻、爬升…）照 Garmin 給的名稱和數值原樣保留，略過沒有內容的
+const EMPTY_VALUE = /^(|-+|0+([.:]0+)*|no|false|否)$/i;
+const extraColumns = (header, row, used) => header
+  .map((name, i) => [name.trim().slice(0, 60), (row[i] ?? '').trim().slice(0, 60), i])
+  .filter(([name, value, i]) => name && !used.has(i) && !EMPTY_VALUE.test(value))
+  .map(([name, value]) => [name, value]);
+
+/** 回傳 { runs, skipped（非跑步）, invalid（跑步但缺資料） } */
+export function parseGarminCsv(text) {
+  const [header, ...rows] = parseCsv(text);
+  if (!header) throw new Error('檔案是空的');
+  const names = header.map((h) => h.trim().toLowerCase());
+  const col = {};
+  for (const [key, aliases] of Object.entries(HEADERS)) {
+    col[key] = names.findIndex((n) => aliases.includes(n));
+  }
+  const missing = ['type', 'date', 'distance', 'time'].filter((k) => col[k] < 0);
+  if (missing.length) {
+    const label = missing.map((k) => HEADERS[k][1] ?? HEADERS[k][0]).join('、');
+    throw new Error(`找不到欄位：${label}。請確認是 Garmin Connect「活動」清單匯出的 CSV`);
+  }
+
+  const favorite = names.findIndex((n) => ['favorite', '最愛', '我的最愛', '收藏'].includes(n));
+  const used = new Set([...Object.values(col), favorite]);
+  const result = { runs: [], skipped: 0, invalid: 0 };
+  for (const row of rows) {
+    if (!RUN_TYPE.test(row[col.type] ?? '')) { result.skipped++; continue; }
+    const when = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(:\d{2})?/.exec((row[col.date] ?? '').trim());
+    let km = parseNumber(row[col.distance]);
+    const sec = parseDuration(row[col.time]);
+    if (!when || !isDate(when[1]) || !(km > 0) || !(sec > 0)) { result.invalid++; continue; }
+    // 田徑場跑步的距離可能以公尺輸出；換算後時速超過 43 km/h 就不可能是公里。
+    if ((km * 1000) / sec > 12) km /= 1000;
+    const hr = col.hr < 0 ? null : parseNumber(row[col.hr]);
+    result.runs.push({
+      date: when[1],
+      start: `${when[1]}T${when[2]}${when[3] ?? ':00'}`,
+      km, sec, hr: hr || null,
+      title: col.title < 0 ? '' : (row[col.title] ?? '').trim(),
+      src: 'garmin',
+      extra: extraColumns(header, row, used), laps: [],
+    });
+  }
+  return result;
+}
+
+const all = (node, tag) => [...node.getElementsByTagNameNS('*', tag)];
+const childText = (node, tag) =>
+  [...node.children].find((c) => c.localName === tag)?.textContent.trim() ?? '';
+
+function runFrom(startIso, meters, sec, hr, title, extra, laps) {
+  const start = new Date(startIso);
+  if (Number.isNaN(start.getTime()) || !(meters > 0) || !(sec > 0)) return null;
+  return {
+    date: localDate(start), start: localDateTime(start),
+    km: meters / 1000, sec, hr: hr ? Math.round(hr) : null, title, src: 'garmin', extra, laps,
+  };
+}
+
+/** TCX：逐圈加總 */
+export function parseTcx(doc) {
+  const result = { runs: [], skipped: 0, invalid: 0 };
+  for (const act of all(doc, 'Activity')) {
+    if (!RUN_TYPE.test(act.getAttribute('Sport') ?? '')) { result.skipped++; continue; }
+    let meters = 0, sec = 0, hrSum = 0, hrSec = 0, calories = 0, maxHr = 0;
+    const laps = [];
+    for (const lap of all(act, 'Lap')) {
+      const t = Number(childText(lap, 'TotalTimeSeconds')) || 0;
+      const hr = Number(childText(lap, 'AverageHeartRateBpm')) || 0;
+      const m = Number(childText(lap, 'DistanceMeters')) || 0;
+      meters += m;
+      sec += t;
+      calories += Number(childText(lap, 'Calories')) || 0;
+      maxHr = Math.max(maxHr, Number(childText(lap, 'MaximumHeartRateBpm')) || 0);
+      if (m > 0 && t > 0) laps.push({ km: m / 1000, sec: t, hr: hr || null });
+      if (hr) { hrSum += hr * t; hrSec += t; }
+    }
+    const extra = [['卡路里', calories], ['最高心率', maxHr]].filter(([, v]) => v).map(([k, v]) => [k, String(v)]);
+    const run = runFrom(childText(act, 'Id'), meters, sec, hrSec ? hrSum / hrSec : 0, '', extra, laps);
+    run ? result.runs.push(run) : result.invalid++;
+  }
+  return result;
+}
+
+function haversine(a, b) {
+  const rad = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lon - a.lon) * rad) / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+
+/** 由累計距離與時間算出每公里分段；points: [{ m, t（秒） }] */
+export function kmSplits(points) {
+  const laps = [];
+  if (points.length < 2) return laps;
+  let from = points[0];
+  let mark = points[0].m + 1000;
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]];
+    while (b.m >= mark) {
+      const at = { m: mark, t: a.t + ((b.t - a.t) * (mark - a.m)) / (b.m - a.m) };
+      laps.push({ km: 1, sec: at.t - from.t, hr: null });
+      from = at;
+      mark += 1000;
+    }
+  }
+  const end = points.at(-1);
+  if (end.m - from.m >= 50) laps.push({ km: (end.m - from.m) / 1000, sec: end.t - from.t, hr: null });
+  return laps.filter((l) => l.sec > 0);
+}
+
+/** GPX 沒有總距離，由軌跡點計算，會和手錶數字略有出入 */
+export function parseGpx(doc) {
+  const result = { runs: [], skipped: 0, invalid: 0 };
+  for (const trk of all(doc, 'trk')) {
+    const type = childText(trk, 'type');
+    if (type && !RUN_TYPE.test(type)) { result.skipped++; continue; }
+    let meters = 0;
+    const times = [];
+    const points = [];
+    const hrs = [];
+    for (const seg of all(trk, 'trkseg')) {
+      let prev = null;
+      for (const pt of all(seg, 'trkpt')) {
+        const here = { lat: Number(pt.getAttribute('lat')), lon: Number(pt.getAttribute('lon')) };
+        if (prev) meters += haversine(prev, here);
+        prev = here;
+        const time = Date.parse(childText(pt, 'time'));
+        if (!Number.isNaN(time)) {
+          times.push(time);
+          points.push({ m: meters, t: time / 1000 });
+        }
+        const hr = Number(all(pt, 'hr')[0]?.textContent);
+        if (hr) hrs.push(hr);
+      }
+    }
+    const sec = times.length ? (times.at(-1) - times[0]) / 1000 : 0;
+    const hr = hrs.length ? hrs.reduce((a, b) => a + b, 0) / hrs.length : 0;
+    const run = runFrom(times[0], meters, sec, hr, childText(trk, 'name'), [], kmSplits(points));
+    run ? result.runs.push(run) : result.invalid++;
+  }
+  return result;
+}
+
+const near = (a, b, ratio) => Math.abs(a - b) <= Math.max(a, b) * ratio;
+
+/** 兩筆都有開始時間就比時間（2 分鐘內）；否則比同一天的距離與時間（2% 內） */
+export function sameRun(a, b) {
+  if (a.start && b.start) return Math.abs(new Date(a.start) - new Date(b.start)) <= 120000;
+  return a.date === b.date && near(a.km, b.km, 0.02) && near(a.sec, b.sec, 0.02);
+}
+
+const richer = (a, b) => ((a?.length ?? 0) >= (b?.length ?? 0) ? a ?? [] : b);
+
+/** 用重複的那筆補上原本缺的內容，例如先匯入 CSV、再匯入 TCX 補每圈配速 */
+const fillIn = (run, more) => ({
+  ...run,
+  start: run.start ?? more.start ?? null,
+  hr: run.hr ?? more.hr ?? null,
+  title: run.title || more.title || '',
+  extra: richer(run.extra, more.extra),
+  laps: richer(run.laps, more.laps),
+});
+const detail = (r) => JSON.stringify([r.start ?? null, r.hr ?? null, r.title || '', r.extra ?? [], r.laps ?? []]);
+
+export function mergeRuns(existing, incoming) {
+  const runs = [...existing];
+  let added = 0;
+  const filled = new Set();
+  for (const run of incoming) {
+    const i = runs.findIndex((r) => sameRun(r, run));
+    if (i < 0) { runs.push(run); added++; continue; }
+    const next = fillIn(runs[i], run);
+    if (detail(next) !== detail(runs[i])) { runs[i] = next; if (i < existing.length) filled.add(i); }
+  }
+  return { runs, added, filled: filled.size, duplicates: incoming.length - added };
+}
+
+const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
+
+/** 槓鈴單邊要掛的槓片（槓心 20 kg）；rest 是湊不出來的單邊重量 */
+export function platesPerSide(kg, bar = 20) {
+  let rest = (kg - bar) / 2;
+  const plates = [];
+  if (rest < 0) return { plates, rest: 0, belowBar: true };
+  for (const p of PLATES) {
+    while (rest >= p - 1e-9) { plates.push(p); rest -= p; }
+  }
+  return { plates, rest: Math.round(rest * 1000) / 1000, belowBar: false };
+}
+
+export const emptyData = () => ({ version: 1, sets: [], runs: [], customExercises: [], lastBackup: null });
+
+const isNum = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
+const isText = (s, max) => typeof s === 'string' && s.length <= max;
+const validSet = (s) => s && isText(s.id, 64) && isDate(s.date) && isText(s.ex, 60) && s.ex !== '' &&
+  isNum(s.kg, 0, 2000) && Number.isInteger(s.reps) && isNum(s.reps, 1, 10000);
+const validExtra = (list) => list == null || (Array.isArray(list) && list.every((e) =>
+  Array.isArray(e) && e.length === 2 && isText(e[0], 60) && isText(e[1], 60)));
+const validLaps = (list) => list == null || (Array.isArray(list) && list.every((l) =>
+  l && isNum(l.km, 0, 2000) && isNum(l.sec, 0, 1e7) && (l.hr == null || isNum(l.hr, 1, 300))));
+const validRun = (r) => r && isText(r.id, 64) && isDate(r.date) && isNum(r.km, 0.001, 2000) &&
+  isNum(r.sec, 1, 1e7) && (r.hr == null || isNum(r.hr, 1, 300)) && isText(r.title ?? '', 500) && validExtra(r.extra) && validLaps(r.laps) &&
+  (r.start == null || (isText(r.start, 30) && !Number.isNaN(Date.parse(r.start))));
+
+/** 驗證備份內容；任何一筆不對就整份拒絕，避免悄悄漏資料 */
+export function parseBackup(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error('這不是有效的備份檔'); }
+  if (data?.version !== 1 || !Array.isArray(data.sets) || !Array.isArray(data.runs)) {
+    throw new Error('這不是這個 app 的備份檔');
+  }
+  if (!data.sets.every(validSet) || !data.runs.every(validRun)) throw new Error('備份檔內容有損壞');
+  const custom = Array.isArray(data.customExercises) ? data.customExercises : [];
+  return {
+    ...emptyData(), sets: data.sets, runs: data.runs,
+    customExercises: custom.filter((n) => isText(n, 60) && n),
+    lastBackup: isText(data.lastBackup, 30) ? data.lastBackup : null,
+  };
+}
+
+/** 還原是合併：保留手機上現有紀錄，只補上缺的 */
+export function mergeBackup(current, backup) {
+  const ids = new Set(current.sets.map((s) => s.id));
+  const newSets = backup.sets.filter((s) => !ids.has(s.id));
+  const runIds = new Set(current.runs.map((r) => r.id));
+  const merged = mergeRuns(current.runs, backup.runs.filter((r) => !runIds.has(r.id)));
+  return {
+    data: {
+      ...current,
+      sets: [...current.sets, ...newSets],
+      runs: merged.runs,
+      customExercises: [...new Set([...current.customExercises, ...backup.customExercises])],
+    },
+    sets: newSets.length,
+    runs: merged.added,
+  };
+}

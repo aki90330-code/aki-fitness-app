@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Aki 健身</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c23a22">
+<meta name="apple-mobile-web-app-title" content="Aki 健身">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <svg class="lanes" viewBox="0 0 400 160" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+    <g fill="none" stroke="#fff" stroke-width="2.5">
+      <path d="M150 180A190 190 0 0 1 420 -20"/><path d="M190 180A150 150 0 0 1 420 20"/>
+      <path d="M230 180A110 110 0 0 1 420 60"/><path d="M270 180A70 70 0 0 1 420 100"/>
+    </g>
+  </svg>
+  <h1 id="heading">重訓</h1>
+  <p id="week"></p>
+</header>
+
+<main>
+  <p id="install-note" class="note" hidden></p>
+
+  <section id="tab-lift">
+    <form id="lift-form" class="platform" autocomplete="off">
+      <div class="row">
+        <label class="grow">動作<select id="lift-ex"></select></label>
+        <label>日期<input id="lift-date" type="date" required></label>
+      </div>
+      <figure id="barbell" hidden><svg id="barbell-svg" viewBox="0 0 360 96" role="img"></svg><figcaption id="barbell-text"></figcaption></figure>
+      <div class="dials">
+        <div class="dial">
+          <label for="lift-kg">重量 kg</label>
+          <div><button type="button" data-step="lift-kg" data-by="-2.5" aria-label="減 2.5 公斤">−</button>
+          <input id="lift-kg" inputmode="decimal" maxlength="7">
+          <button type="button" data-step="lift-kg" data-by="2.5" aria-label="加 2.5 公斤">＋</button></div>
+        </div>
+        <div class="dial">
+          <label for="lift-reps">次數</label>
+          <div><button type="button" data-step="lift-reps" data-by="-1" aria-label="減 1 次">−</button>
+          <input id="lift-reps" inputmode="numeric" maxlength="4">
+          <button type="button" data-step="lift-reps" data-by="1" aria-label="加 1 次">＋</button></div>
+        </div>
+      </div>
+      <p id="lift-last"></p>
+      <button class="go">記錄這組</button>
+    </form>
+    <h2 id="lift-day">今天</h2>
+    <div id="lift-list"></div>
+  </section>
+
+  <section id="tab-run" hidden>
+    <div class="import">
+      <h2>從 Garmin 匯入</h2>
+      <p>選 Garmin Connect 匯出的 CSV、TCX 或 GPX。重複的跑步不會多記一筆。點一筆紀錄可以看詳細內容。</p>
+      <label class="go file">選擇檔案<input id="run-files" type="file" multiple accept=".csv,.tcx,.gpx,text/csv,application/xml,text/xml,application/octet-stream"></label>
+      <details>
+        <summary>怎麼從 Garmin 拿到檔案</summary>
+        <ol>
+          <li>用瀏覽器登入 Garmin Connect 網頁版（connect.garmin.com）。</li>
+          <li>打開「活動」清單，往下捲到想匯入的日期。只有畫面上已載入的活動會被匯出。</li>
+          <li>按右上角的「匯出 CSV」（Export CSV），再回來這裡選那個檔案。</li>
+        </ol>
+        <p>只要單筆的話，打開那次跑步，從右上角齒輪選單匯出 TCX，裡面還有每圈配速。距離單位請設為公里。</p>
+      </details>
+    </div>
+    <details id="manual">
+      <summary>手動新增跑步</summary>
+      <form id="run-form" autocomplete="off">
+        <div class="row">
+          <label class="grow">日期<input id="run-date" type="date" required></label>
+          <label class="grow">距離 km<input id="run-km" inputmode="decimal" maxlength="7" required></label>
+        </div>
+        <fieldset class="row"><legend>時間</legend>
+          <label class="grow">時<input id="run-h" inputmode="numeric" maxlength="2" placeholder="0"></label>
+          <label class="grow">分<input id="run-m" inputmode="numeric" maxlength="3" placeholder="0"></label>
+          <label class="grow">秒<input id="run-s" inputmode="numeric" maxlength="2" placeholder="0"></label>
+        </fieldset>
+        <label>平均心率（可不填）<input id="run-hr" inputmode="numeric" maxlength="3"></label>
+        <p id="run-pace">配速 –</p>
+        <button class="go">記錄跑步</button>
+      </form>
+    </details>
+    <h2>跑步紀錄</h2>
+    <div id="run-list"></div>
+  </section>
+
+  <section id="tab-log" hidden><div id="log-list"></div></section>
+
+  <section id="tab-backup" hidden>
+    <h2>備份</h2>
+    <p>紀錄只存在這支手機的瀏覽器裡。換手機、刪除這個 app 或清除網站資料，紀錄就會消失，建議每週備份一次。</p>
+    <p id="backup-status"></p>
+    <button id="export" class="go">匯出備份檔</button>
+    <h2>還原</h2>
+    <p>還原會補上缺少的紀錄，不會刪掉手機上現有的。</p>
+    <label class="go quiet file">選擇備份檔<input id="restore" type="file" accept=".json,application/json"></label>
+  </section>
+</main>
+
+<nav aria-label="主選單">
+  <button data-tab="lift" aria-current="page">重訓</button>
+  <button data-tab="run">跑步</button>
+  <button data-tab="log">歷史</button>
+  <button data-tab="backup">備份</button>
+</nav>
+
+<div id="toast" role="status" hidden><span id="toast-text"></span><button id="toast-undo" hidden>復原</button></div>
+
+<dialog id="ex-dialog" aria-labelledby="ex-title">
+  <form id="ex-form" autocomplete="off">
+    <h2 id="ex-title">新增動作</h2>
+    <label>動作名稱<input id="ex-name" maxlength="60" required></label>
+    <div class="row"><button type="button" id="ex-cancel" class="go quiet">取消</button><button class="go">新增</button></div>
+  </form>
+</dialog>
+
+<dialog id="run-dialog" aria-labelledby="run-title">
+  <div class="sheet">
+    <h2 id="run-title"></h2>
+    <p id="run-when" class="soft"></p>
+    <dl id="run-stats"></dl>
+    <div id="run-laps"></div>
+    <div id="run-extra"></div>
+    <button id="run-close" class="go quiet">關閉</button>
+  </div>
+</dialog>
+
+<noscript>這個網頁需要開啟 JavaScript。</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

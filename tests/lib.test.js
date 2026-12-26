@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../js/lib.js';
+
+test('時間與配速', () => {
+  assert.equal(L.parseDuration('31:05'), 1865);
+  assert.equal(L.parseDuration('1:02:33'), 3753);
+  assert.equal(L.parseDuration('00:31:05.4'), 1865.4);
+  for (const bad of ['--', '', '12', null]) assert.equal(L.parseDuration(bad), null);
+  assert.equal(L.formatPace(1500, 5), '5:00/km');
+  assert.equal(L.formatPace(1799.9, 5), '6:00/km');
+  assert.equal(L.formatDuration(3599.7), '1:00:00');
+});
+
+test('日期與週起始（星期一）', () => {
+  assert.equal(L.weekStart('2026-12-27'), '2026-12-21');
+  assert.equal(L.weekStart('2026-12-21'), '2026-12-21');
+  assert.equal(L.weekStart('2027-01-01'), '2026-12-28');
+  assert.equal(L.isDate('2026-02-30'), false);
+});
+
+test('CSV 引號、逗號、換行、BOM', () => {
+  assert.deepEqual(L.parseCsv('\uFEFFa,"b,""c""\nd"\r\n1,\n'), [['a', 'b,"c"\nd'], ['1', '']]);
+});
+
+test('Garmin CSV：英文，跳過非跑步、缺資料的列', () => {
+  const r = L.parseGarminCsv([
+    'Activity Type,Date,Favorite,Title,Distance,Calories,Time,Avg HR',
+    'Running,2026-12-20 06:31:05,false,"Taipei, Running","10.02","612","00:55:12","148"',
+    'Track Running,2026-12-18 19:00:00,false,Track,"5,000","300","00:25:00","--"',
+    'Strength Training,2026-12-19 19:00:00,false,Strength,--,"200","00:45:00","110"',
+    'Treadmill Running,2026-12-17 19:00:00,false,x,--,"200","00:45:00","110"',
+  ].join('\n'));
+  assert.equal(r.runs.length, 2);
+  assert.deepEqual(r.runs[0], {
+    date: '2026-12-20', start: '2026-12-20T06:31:05', km: 10.02, sec: 3312, hr: 148, title: 'Taipei, Running', src: 'garmin',
+    extra: [['Calories', '612']], laps: [],
+  });
+  assert.equal(r.runs[1].km, 5);
+  assert.equal(r.runs[1].hr, null);
+  assert.equal(r.skipped, 1);
+  assert.equal(r.invalid, 1);
+});
+
+test('Garmin CSV：中文欄位、順序不同；不認得就報錯', () => {
+  const r = L.parseGarminCsv('日期,活動類型,移動時間,時間,距離,平均心率\n2026-12-20 06:31:05,越野跑,00:50:00,00:55:00,8.5,150');
+  assert.equal(r.runs[0].sec, 3300);
+  assert.throws(() => L.parseGarminCsv('a,b\n1,2'), /找不到欄位/);
+  assert.throws(() => L.parseGarminCsv(''), /空的/);
+});
+
+test('重複匯入不會重複記錄', () => {
+  const run = { date: '2026-12-20', start: '2026-12-20T06:31:05', km: 10, sec: 3300 };
+  const manual = { date: '2026-12-20', start: null, km: 10.1, sec: 3310 };
+  const evening = { date: '2026-12-20', start: '2026-12-20T18:31:05', km: 10, sec: 3300 };
+  assert.equal(L.mergeRuns([run], [run]).added, 0);
+  assert.equal(L.mergeRuns([manual], [run]).added, 0);
+  assert.equal(L.mergeRuns([run], [evening]).added, 1);
+  assert.equal(L.mergeRuns([], [run, run]).added, 1);
+});
+
+test('槓片', () => {
+  assert.deepEqual(L.platesPerSide(100).plates, [25, 15]);
+  assert.deepEqual(L.platesPerSide(62.5).plates, [20, 1.25]);
+  assert.equal(L.platesPerSide(61).rest, 0.5);
+  assert.equal(L.platesPerSide(15).belowBar, true);
+  assert.deepEqual(L.platesPerSide(20).plates, []);
+});
+
+test('備份：來回一致、合併不重複、損壞就拒絕', () => {
+  const data = {
+    ...L.emptyData(),
+    sets: [{ id: 's1', date: '2026-12-20', ex: '硬舉', kg: 100, reps: 5 }],
+    runs: [{ id: 'r1', date: '2026-12-20', start: null, km: 5, sec: 1500, hr: null, title: '', src: 'manual' }],
+    customExercises: ['壺鈴擺盪'],
+  };
+  const back = L.parseBackup(JSON.stringify(data));
+  assert.deepEqual(back, data);
+  assert.equal(L.mergeBackup(data, back).sets, 0);
+  const restored = L.mergeBackup(L.emptyData(), back);
+  assert.deepEqual([restored.sets, restored.runs], [1, 1]);
+  assert.throws(() => L.parseBackup('x'));
+  assert.throws(() => L.parseBackup('{"version":1}'));
+  assert.throws(() => L.parseBackup(JSON.stringify({ ...data, sets: [{ id: 'x', date: 'nope' }] })), /損壞/);
+});
+
+test('重複匯入會補上缺的內容，但不蓋掉原有的', () => {
+  const csv = { id: 'a', date: '2026-12-20', start: '2026-12-20T06:31:05', km: 10, sec: 3300, hr: 150, title: '晨跑', extra: [['卡路里', '600'], ['步頻', '172']], laps: [] };
+  const tcx = { ...csv, id: 'b', km: 10.01, hr: 149, title: '', extra: [['卡路里', '600']], laps: [{ km: 1, sec: 330, hr: 140 }] };
+  const once = L.mergeRuns([csv], [tcx]);
+  assert.deepEqual([once.added, once.filled, once.duplicates], [0, 1, 1]);
+  assert.deepEqual(once.runs, [{ ...csv, laps: tcx.laps }]);
+  assert.equal(L.mergeRuns(once.runs, [tcx]).filled, 0);
+  // 舊版存下的紀錄沒有 extra、laps
+  const old = { id: 'o', date: csv.date, start: csv.start, km: 10, sec: 3300, hr: 150, title: '晨跑' };
+  assert.deepEqual(L.mergeRuns([old], [csv]).runs[0].extra, csv.extra);
+  assert.equal(L.parseBackup(JSON.stringify({ ...L.emptyData(), runs: [old, once.runs[0]] })).runs.length, 2);
+  assert.throws(() => L.parseBackup(JSON.stringify({ ...L.emptyData(), runs: [{ ...csv, laps: [{}] }] })), /損壞/);
+});
+
+test('每公里分段', () => {
+  const splits = L.kmSplits([{ m: 0, t: 0 }, { m: 1500, t: 450 }, { m: 2300, t: 770 }]);
+  assert.deepEqual(splits.map((s) => [s.km, Math.round(s.sec)]), [[1, 300], [1, 350], [0.3, 120]]);
+  assert.deepEqual(L.kmSplits([]), []);
+});
