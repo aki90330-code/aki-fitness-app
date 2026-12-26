@@ -313,7 +313,7 @@ async function restoreBackup(file) {
 
 // ── 問 Claude ─────────────────────────────
 
-/** 只組文字，不連線：由使用者自己貼到 Claude Duet（Duet 沒有公開能直接開啟某個對話的連結） */
+/** 只組文字，不連線：由使用者自己分享或貼到 Claude */
 function renderAsk() {
   $('ask-text').value = L.buildPrompt(data, {
     today: L.localDate(),
@@ -329,12 +329,12 @@ function renderAsk() {
 async function copyAsk() {
   try {
     await navigator.clipboard.writeText($('ask-text').value);
-    $('ask-result').textContent = '已複製。打開 Claude Duet，進入「健康」對話，長按輸入框選「貼上」再送出。';
+    $('ask-result').textContent = '已複製。打開你常用的 Claude 對話，長按輸入框選「貼上」再送出。';
   } catch {
     $('ask-preview').open = true;
     $('ask-text').focus();
     $('ask-text').select();
-    $('ask-result').textContent = '沒辦法自動複製。上面的文字已經選好，請按「拷貝」，再到 Claude Duet 的「健康」對話貼上。';
+    $('ask-result').textContent = '沒辦法自動複製。上面的文字已經選好，請按「拷貝」，再到你的 Claude 對話貼上。';
   }
   $('ask-done').hidden = false;
   $('ask-done').scrollIntoView({ block: 'nearest' });
@@ -406,7 +406,7 @@ $('ask-share').addEventListener('click', async () => {
     await navigator.share({ text: $('ask-text').value });
   } catch (err) {
     if (err.name === 'AbortError') return;
-    $('ask-result').textContent = '分享選單打不開，請改按「複製」，再到 Claude Duet 貼上。';
+    $('ask-result').textContent = '分享選單打不開，請改按「複製」，再到你的 Claude 對話貼上。';
     $('ask-done').hidden = false;
   }
 });
