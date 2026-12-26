@@ -102,6 +102,23 @@ function switchUnit(next) {
   renderLiftHints();
 }
 
+// ── 目標次數：跟著動作記住；次數欄預先帶出目標，沒做滿再改成實際數字 ──
+
+let goal = null;
+let filledReps = 8; // 自動帶出的次數，用來判斷使用者改過沒有
+
+function fillReps(n) {
+  filledReps = n;
+  $('lift-reps').value = n;
+}
+
+function setGoal(n) {
+  goal = n ?? null;
+  const select = $('lift-goal');
+  if (goal && ![...select.options].some((o) => Number(o.value) === goal)) select.add(new Option(`${goal} 下`, goal));
+  select.value = goal ?? '';
+}
+
 function selectExercise(name) {
   currentEx = name;
   $('lift-ex').value = name;
@@ -111,7 +128,8 @@ function selectExercise(name) {
   setDrop(null);
   setUnit(last?.unit ?? 'kg');
   $('lift-kg').value = last ? L.fromKg(last.kg, unit) : defaultLoad(name, unit);
-  $('lift-reps').value = last ? last.reps : 8;
+  setGoal(last?.goal);
+  fillReps(goal ?? last?.reps ?? 8);
   renderLiftHints();
 }
 
@@ -130,7 +148,7 @@ function endDrop() {
   if (!dropFrom) return;
   setUnit(dropFrom.unit);
   $('lift-kg').value = dropFrom.value;
-  $('lift-reps').value = dropFrom.reps;
+  fillReps(goal ?? dropFrom.reps);
   setDrop(null);
   renderLiftHints();
 }
@@ -144,6 +162,8 @@ function editSet(id) {
   $('edit-unit').textContent = `重量 ${u}`;
   $('edit-kg').value = L.fromKg(editing.kg, u);
   $('edit-reps').value = editing.reps;
+  $('edit-goal').value = editing.goal ?? '';
+  $('edit-goal-box').hidden = Boolean(editing.drop); // 降重部分沒有自己的目標
   $('edit-error').textContent = '';
   $('edit-dialog').showModal();
 }
@@ -224,7 +244,7 @@ function renderLift() {
   const groups = groupBy(data.sets.filter((s) => s.date === date), 'ex');
   $('lift-list').innerHTML = [...groups].map(([ex, sets]) =>
     `<h3>${esc(ex)}</h3>${L.groupSets(sets).map((group, i) => group.map((s, j) =>
-      itemRow('sets', s, `${L.formatLoad(s)} × ${s.reps}`, `第 ${i + 1} 組${j ? '・降重' : ''}`, 'edit')).join('')).join('')}`,
+      itemRow('sets', s, `${L.formatLoad(s)} × ${s.reps}`, [`第 ${i + 1} 組`, j ? '降重' : L.goalNote(s)].filter(Boolean).join('・'), 'edit')).join('')).join('')}`,
   ).join('') || '<p class="empty">還沒有紀錄。選好動作、重量和次數，做完一組就按「記錄這組」。</p>';
 }
 
@@ -533,7 +553,7 @@ function recordSet(continues) {
   const date = $('lift-date').value;
   if (error) return toast(error);
   if (!L.isDate(date)) return toast('請選日期');
-  const set = { id: newId(), date, ex: currentEx, kg, unit, reps, ...(dropFrom && { drop: true }) };
+  const set = { id: newId(), date, ex: currentEx, kg, unit, reps, ...(dropFrom ? { drop: true } : goal && { goal }) };
   if (!commit((d) => { d.sets.push(set); })) return;
   const live = date === L.localDate(); // 補記過去的日期不需要休息
   if (continues) {
@@ -544,14 +564,21 @@ function recordSet(continues) {
     renderLiftHints();
   } else {
     endDrop();
+    fillReps(goal ?? readNumber('lift-reps'));
     if (live) startRest();
   }
-  toast(`已記錄 ${currentEx} ${L.formatLoad(set)} × ${reps}${set.drop ? '（降重）' : ''}`, () => {
+  toast(`已記錄 ${currentEx} ${L.formatLoad(set)} × ${L.formatReps(set)}${set.drop ? '（降重）' : ''}`, () => {
     endDrop();
     if (live) stopRest();
     remove('sets', set.id);
   });
 }
+for (let n = 1; n <= 30; n++) $('lift-goal').add(new Option(`${n} 下`, n));
+$('lift-goal').addEventListener('change', (e) => {
+  setGoal(Number(e.target.value) || null);
+  // 已經填了實際次數，或正在降重，就不要蓋掉
+  if (goal && !dropFrom && readNumber('lift-reps') === filledReps) fillReps(goal);
+});
 $('lift-form').addEventListener('submit', (e) => { e.preventDefault(); recordSet(false); });
 $('lift-drop').addEventListener('click', () => recordSet(true));
 $('drop-cancel').addEventListener('click', () => {
@@ -565,8 +592,13 @@ $('edit-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const { kg, reps, error } = readSet('edit-kg', 'edit-reps', editing.unit ?? 'kg');
   if (error) { $('edit-error').textContent = error; return; }
-  const { id } = editing;
-  if (commit((d) => { Object.assign(d.sets.find((s) => s.id === id) ?? {}, { kg, reps }); })) {
+  const target = $('edit-goal').value.trim() === '' ? null : readNumber('edit-goal');
+  if (target !== null && !(Number.isInteger(target) && target >= 1 && target <= 9999)) {
+    $('edit-error').textContent = '目標次數請填 1 以上的整數，或留空';
+    return;
+  }
+  const { id, drop } = editing;
+  if (commit((d) => { Object.assign(d.sets.find((s) => s.id === id) ?? {}, { kg, reps, ...(!drop && { goal: target }) }); })) {
     $('edit-dialog').close();
     toast('已修改');
   }

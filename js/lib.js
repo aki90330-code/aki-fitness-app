@@ -52,7 +52,10 @@ export const toKg = (value, unit) => (unit === 'lb' ? value * KG_PER_LB : value)
 export const fromKg = (kg, unit) => round(unit === 'lb' ? kg / KG_PER_LB : kg, 2);
 export const convertLoad = (value, from, to) => (from === to ? value : round(fromKg(toKg(value, from), to), 1));
 export const formatLoad = ({ kg, unit = 'kg' }, gap = ' ') => (kg > 0 ? `${fromKg(kg, unit)}${gap}${unit}` : '自體重');
-export const formatSet = (s) => `${formatLoad(s, '')}×${s.reps}`;
+/** 有設目標時寫成「完成/目標」，例如 5/8 */
+export const formatReps = (s) => (s.goal ? `${s.reps}/${s.goal}` : String(s.reps));
+export const formatSet = (s) => `${formatLoad(s, '')}×${formatReps(s)}`;
+export const goalNote = (s) => (!s.goal ? '' : `目標 ${s.goal}，${s.reps < s.goal ? `少 ${s.goal - s.reps} 下` : '達標'}`);
 
 /** 中途降重續做的部分（drop）和前面那筆算同一組 */
 export function groupSets(sets) {
@@ -333,6 +336,7 @@ const isNum = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n 
 const isText = (s, max) => typeof s === 'string' && s.length <= max;
 const validSet = (s) => s && isText(s.id, 64) && isDate(s.date) && isText(s.ex, 60) && s.ex !== '' &&
   isNum(s.kg, 0, 2000) && (s.unit == null || s.unit === 'kg' || s.unit === 'lb') &&
+  (s.goal == null || (Number.isInteger(s.goal) && isNum(s.goal, 1, 9999))) &&
   (s.drop == null || typeof s.drop === 'boolean') && Number.isInteger(s.reps) && isNum(s.reps, 1, 10000);
 const validExtra = (list) => list == null || (Array.isArray(list) && list.every((e) =>
   Array.isArray(e) && e.length === 2 && isText(e[0], 60) && isText(e[1], 60)));
@@ -436,7 +440,7 @@ export function buildPrompt(data, { today, question, weeks, lifts, runs, weights
       const day = days.get(s.date);
       day.set(s.ex, [...(day.get(s.ex) ?? []), s]);
     }
-    parts.push(section('重訓（重量×次數，每項是一組；→ 是同一組中途降重續做；lb 是磅）', [...days].map(([date, day]) =>
+    parts.push(section('重訓（重量×次數，每項是一組；5/8 是目標 8 下、完成 5 下；→ 是同一組中途降重續做；lb 是磅）', [...days].map(([date, day]) =>
       `- ${dayLabel(date)}：${[...day].map(([ex, sets]) => `${ex} ${formatSets(sets)}`).join('；')}`)));
   }
   if (runs) {

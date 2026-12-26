@@ -189,3 +189,17 @@ test('中途降重：分組、文字、建議重量、刪除與復原', () => {
   assert.deepEqual(data.sets, sets);
   assert.equal(L.removeSet(data, 'zzz'), null);
 });
+
+test('目標次數', () => {
+  const s = { id: 'g', date: '2026-12-26', ex: '深蹲', kg: 100, reps: 5, goal: 8 };
+  assert.equal(L.formatSet(s), '100kg×5/8');
+  assert.equal(L.goalNote(s), '目標 8，少 3 下');
+  assert.equal(L.goalNote({ ...s, reps: 8 }), '目標 8，達標');
+  assert.equal(L.goalNote({ ...s, reps: 10 }), '目標 8，達標');
+  assert.equal(L.goalNote({ ...s, goal: null }), '');
+  assert.equal(L.formatSets([s, { ...s, kg: 80, reps: 4, goal: undefined, drop: true }]), '100kg×5/8→80kg×4');
+  const backup = (goal) => JSON.stringify({ ...L.emptyData(), sets: [{ ...s, goal }] });
+  assert.equal(L.parseBackup(backup(8)).sets[0].goal, 8);
+  L.parseBackup(backup(null));
+  for (const bad of [0, 2.5, '8']) assert.throws(() => L.parseBackup(backup(bad)), /損壞/);
+});

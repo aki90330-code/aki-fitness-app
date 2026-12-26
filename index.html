@@ -50,8 +50,10 @@
         </div>
       </div>
       <p id="lift-last"></p>
-      <div class="rest-set"><label for="rest-seconds">組間休息</label>
-        <select id="rest-seconds"><option value="0">不計時</option><option value="30">30 秒</option><option value="60">1 分鐘</option><option value="90">1 分 30 秒</option><option value="120">2 分鐘</option><option value="150">2 分 30 秒</option><option value="180">3 分鐘</option><option value="240">4 分鐘</option><option value="300">5 分鐘</option></select></div>
+      <div class="pair">
+        <label>目標次數<select id="lift-goal"><option value="">不設定</option></select></label>
+        <label>組間休息<select id="rest-seconds"><option value="0">不計時</option><option value="30">30 秒</option><option value="60">1 分鐘</option><option value="90">1 分 30 秒</option><option value="120">2 分鐘</option><option value="150">2 分 30 秒</option><option value="180">3 分鐘</option><option value="240">4 分鐘</option><option value="300">5 分鐘</option></select></label>
+      </div>
       <p id="drop-note" hidden>接著做降重：調好重量和次數，做完再記錄。<button type="button" id="drop-cancel">不降了，開始休息</button></p>
       <button id="lift-save" class="go">記錄這組</button>
       <button type="button" id="lift-drop" class="go quiet">記錄，接著降重</button>
@@ -145,8 +147,9 @@
 <dialog id="edit-dialog" aria-labelledby="edit-title">
   <form id="edit-form" autocomplete="off">
     <h2 id="edit-title"></h2>
+    <label><span id="edit-unit"></span><input id="edit-kg" inputmode="decimal" maxlength="7"></label>
     <div class="pair">
-      <label><span id="edit-unit"></span><input id="edit-kg" inputmode="decimal" maxlength="7"></label>
+      <label id="edit-goal-box">目標次數<input id="edit-goal" inputmode="numeric" maxlength="4" placeholder="不設定"></label>
       <label>實際次數<input id="edit-reps" inputmode="numeric" maxlength="4"></label>
     </div>
     <p id="edit-error" role="alert"></p>
