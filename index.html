@@ -54,6 +54,10 @@
         <label>目標次數<select id="lift-goal"><option value="">不設定</option></select></label>
         <label>組間休息<select id="rest-seconds"><option value="0">不計時</option><option value="30">30 秒</option><option value="60">1 分鐘</option><option value="90">1 分 30 秒</option><option value="120">2 分鐘</option><option value="150">2 分 30 秒</option><option value="180">3 分鐘</option><option value="240">4 分鐘</option><option value="300">5 分鐘</option></select></label>
       </div>
+      <div class="rir" role="group" aria-labelledby="rir-label">
+        <span id="rir-label">做完還能再做幾下 <small>可不填，0 是完全沒力</small></span>
+        <div><button type="button" data-rir="0" aria-pressed="false">0</button><button type="button" data-rir="1" aria-pressed="false">1</button><button type="button" data-rir="2" aria-pressed="false">2</button><button type="button" data-rir="3" aria-pressed="false">3</button><button type="button" data-rir="4" aria-pressed="false" aria-label="4 下以上">4+</button></div>
+      </div>
       <p id="drop-note" hidden>接著做降重：調好重量和次數，做完再記錄。<button type="button" id="drop-cancel">不降了，開始休息</button></p>
       <button id="lift-save" class="go">記錄這組</button>
       <button type="button" id="lift-drop" class="go quiet">記錄，接著降重</button>
@@ -147,7 +151,10 @@
 <dialog id="edit-dialog" aria-labelledby="edit-title">
   <form id="edit-form" autocomplete="off">
     <h2 id="edit-title"></h2>
-    <label><span id="edit-unit"></span><input id="edit-kg" inputmode="decimal" maxlength="7"></label>
+    <div class="pair">
+      <label><span id="edit-unit"></span><input id="edit-kg" inputmode="decimal" maxlength="7"></label>
+      <label>還能再做幾下<select id="edit-rir"><option value="">沒填</option><option value="0">0（力竭）</option><option value="1">1 下</option><option value="2">2 下</option><option value="3">3 下</option><option value="4">4 下以上</option></select></label>
+    </div>
     <div class="pair">
       <label id="edit-goal-box">目標次數<input id="edit-goal" inputmode="numeric" maxlength="4" placeholder="不設定"></label>
       <label>實際次數<input id="edit-reps" inputmode="numeric" maxlength="4"></label>

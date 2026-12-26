@@ -54,7 +54,11 @@ export const convertLoad = (value, from, to) => (from === to ? value : round(fro
 export const formatLoad = ({ kg, unit = 'kg' }, gap = ' ') => (kg > 0 ? `${fromKg(kg, unit)}${gap}${unit}` : '自體重');
 /** 有設目標時寫成「完成/目標」，例如 5/8 */
 export const formatReps = (s) => (s.goal ? `${s.reps}/${s.goal}` : String(s.reps));
-export const formatSet = (s) => `${formatLoad(s, '')}×${formatReps(s)}`;
+/** 做完還能再做幾下（rir）：0 是力竭，4 代表 4 下以上，沒填就不顯示 */
+export const MAX_RIR = 4;
+const plus = (rir) => (rir === MAX_RIR ? `${rir}+` : rir);
+export const formatSet = (s) => `${formatLoad(s, '')}×${formatReps(s)}${s.rir == null ? '' : `（餘${plus(s.rir)}）`}`;
+export const rirNote = ({ rir }) => (rir == null ? '' : rir === 0 ? '已力竭' : `還能再做 ${rir} 下${rir === MAX_RIR ? '以上' : ''}`);
 export const goalNote = (s) => (!s.goal ? '' : `目標 ${s.goal}，${s.reps < s.goal ? `少 ${s.goal - s.reps} 下` : '達標'}`);
 
 /** 中途降重續做的部分（drop）和前面那筆算同一組 */
@@ -337,6 +341,7 @@ const isText = (s, max) => typeof s === 'string' && s.length <= max;
 const validSet = (s) => s && isText(s.id, 64) && isDate(s.date) && isText(s.ex, 60) && s.ex !== '' &&
   isNum(s.kg, 0, 2000) && (s.unit == null || s.unit === 'kg' || s.unit === 'lb') &&
   (s.goal == null || (Number.isInteger(s.goal) && isNum(s.goal, 1, 9999))) &&
+  (s.rir == null || (Number.isInteger(s.rir) && isNum(s.rir, 0, MAX_RIR))) &&
   (s.drop == null || typeof s.drop === 'boolean') && Number.isInteger(s.reps) && isNum(s.reps, 1, 10000);
 const validExtra = (list) => list == null || (Array.isArray(list) && list.every((e) =>
   Array.isArray(e) && e.length === 2 && isText(e[0], 60) && isText(e[1], 60)));
@@ -440,7 +445,7 @@ export function buildPrompt(data, { today, question, weeks, lifts, runs, weights
       const day = days.get(s.date);
       day.set(s.ex, [...(day.get(s.ex) ?? []), s]);
     }
-    parts.push(section('重訓（重量×次數，每項是一組；5/8 是目標 8 下、完成 5 下；→ 是同一組中途降重續做；lb 是磅）', [...days].map(([date, day]) =>
+    parts.push(section('重訓（重量×次數，每項是一組；5/8 是目標 8 下、完成 5 下；餘2 是做完還能再做 2 下，餘0 是力竭，沒寫就是沒記錄；→ 是同一組中途降重續做；lb 是磅）', [...days].map(([date, day]) =>
       `- ${dayLabel(date)}：${[...day].map(([ex, sets]) => `${ex} ${formatSets(sets)}`).join('；')}`)));
   }
   if (runs) {

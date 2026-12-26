@@ -203,3 +203,16 @@ test('目標次數', () => {
   L.parseBackup(backup(null));
   for (const bad of [0, 2.5, '8']) assert.throws(() => L.parseBackup(backup(bad)), /損壞/);
 });
+
+test('還能再做幾下', () => {
+  const s = { id: 'r', date: '2026-12-26', ex: '深蹲', kg: 100, reps: 8, goal: 8 };
+  assert.equal(L.formatSet({ ...s, rir: 2 }), '100kg×8/8（餘2）');
+  assert.equal(L.formatSet({ ...s, rir: 0 }), '100kg×8/8（餘0）');
+  assert.equal(L.formatSet({ ...s, rir: 4 }), '100kg×8/8（餘4+）');
+  assert.equal(L.formatSet({ ...s, rir: null }), '100kg×8/8');
+  assert.deepEqual([undefined, null, 0, 1, 4].map((rir) => L.rirNote({ rir })), ['', '', '已力竭', '還能再做 1 下', '還能再做 4 下以上']);
+  const backup = (rir) => JSON.stringify({ ...L.emptyData(), sets: [{ ...s, rir }] });
+  assert.equal(L.parseBackup(backup(0)).sets[0].rir, 0);
+  L.parseBackup(backup(null));
+  for (const bad of [-1, 5, 1.5, '2']) assert.throws(() => L.parseBackup(backup(bad)), /損壞/);
+});

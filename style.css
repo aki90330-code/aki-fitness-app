@@ -128,4 +128,10 @@ textarea{resize:vertical;line-height:1.5}
 #drop-note button{display:block;min-height:44px;padding:0;border:0;background:none;color:var(--yellow);font-weight:700;text-decoration:underline}
 .item .open[data-edit]::after{content:"修改"}
 #edit-error{min-height:1.5em;margin:8px 0 0;font-size:15px;color:var(--link)}
-#edit-form .pair{margin-top:14px}
+#edit-form .pair~.pair{margin-top:14px}
+.rir{margin-bottom:14px;font-weight:600}
+.rir small{font-size:14px;font-weight:400;color:#d8ccc6}
+.rir div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:6px;border-radius:10px;overflow:hidden;background:#38302d}
+.rir button{min-height:48px;padding:0;border:0;background:none;color:#fff;font-size:18px;font-weight:700}
+.rir button+button{border-left:1px solid #52463f}
+.rir [aria-pressed=true]{background:#f7f1ee;color:#231e1c}
