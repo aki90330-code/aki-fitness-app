@@ -121,7 +121,7 @@ test('體重：週日、差距、舊備份、合併', () => {
   assert.throws(() => L.parseBackup(JSON.stringify({ ...L.emptyData(), weights: [{ id: 'x', date: '2026-12-20' }] })), /損壞/);
 });
 
-test('給 Claude 的文字：期間、勾選、不含標題', () => {
+test('給 AI 的文字：期間、勾選、不含標題', () => {
   const data = {
     ...L.emptyData(),
     sets: [
@@ -263,7 +263,7 @@ test('體脂與 InBody：差距、文字、驗證、舊資料', () => {
   for (const bad of [{ fat: 0 }, { fat: '20' }, { bmr: 9 }, { photo: 5 }]) assert.throws(() => L.parseBackup(file([w('x', '2026-12-13', 70, bad)])), /損壞/);
 });
 
-test('讀 Claude 回覆的 InBody 數值', () => {
+test('讀 AI 回覆的 InBody 數值', () => {
   const want = { date: '2026-12-26', kg: 72.5, fat: 18.2, muscle: 33.1, visceral: 6, bmr: 1650 };
   assert.deepEqual(L.parseInBody('日期：2026-12-26\n體重：72.5 kg\n體脂率：18.2%\n骨骼肌重：33.1 kg\n內臟脂肪：6 級\n基礎代謝：1,650 大卡'), want);
   assert.deepEqual(L.parseInBody('- **日期**：2026/12/26\n- **體重**：72.5\n- **體脂肪率**：18.2 %\n- **骨骼肌**：33.1\n- **內臟脂肪級別**：6\n- **基礎代謝率**：1650'), want);

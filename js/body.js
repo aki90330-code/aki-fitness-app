@@ -5,7 +5,7 @@ import { deletePhoto, getPhoto, prunePhotos, savePhoto, shrink } from './photo.j
 import { newId } from './store.js';
 
 const $ = (id) => document.getElementById(id);
-const PENDING = 'pending'; // 拍了還沒記錄的照片；切去 Claude 再回來時不會不見
+const PENDING = 'pending'; // 拍了還沒記錄的照片；切去 AI 再回來時不會不見
 const RECENT_WEEKS = 12;
 
 let app = null; // { data, commit, toast, itemRow, readNumber, setDate }
@@ -108,13 +108,13 @@ async function takePhoto(e) {
   }
 }
 
-async function askClaude() {
+async function askAI() {
   try {
     await navigator.share({ files: [photo], text: L.INBODY_QUESTION });
-    $('body-status').textContent = 'Claude 讀完後，複製它的回覆，回來按「貼上 Claude 的回覆」。如果它只收到照片，請按「複製要問的文字」再貼過去。';
+    $('body-status').textContent = 'AI 讀完後，複製它的回覆，回來按「貼上 AI 的回覆」。如果它只收到照片，請按「複製要問的文字」再貼過去。';
   } catch (err) {
     if (err.name === 'AbortError') return;
-    $('body-status').textContent = '分享選單打不開。請看著照片自己填，或按「複製要問的文字」到 Claude 貼上並附照片。';
+    $('body-status').textContent = '分享選單打不開。請看著照片自己填，或按「複製要問的文字」到 AI 貼上並附照片。';
   }
   $('body-copy').hidden = false;
 }
@@ -122,7 +122,7 @@ async function askClaude() {
 async function copyQuestion() {
   try {
     await navigator.clipboard.writeText(L.INBODY_QUESTION);
-    $('body-status').textContent = '已複製。到 Claude 貼上，並附上 InBody 照片。';
+    $('body-status').textContent = '已複製。到 AI 貼上，並附上 InBody 照片。';
   } catch {
     $('body-status').textContent = '沒辦法自動複製，請看著照片自己填。';
   }
@@ -133,7 +133,7 @@ function useReply(text) {
   const found = [values.kg != null && '體重', ...L.BODY_FIELDS.map((f) => values[f.key] != null && f.label)].filter(Boolean);
   if (!found.length) {
     $('body-reply').hidden = false;
-    $('body-status').textContent = '沒找到數字。請把 Claude 的回覆貼到下面的框。';
+    $('body-status').textContent = '沒找到數字。請把 AI 的回覆貼到下面的框。';
     return;
   }
   fillFields(values);
@@ -141,7 +141,7 @@ function useReply(text) {
   if (dated) app.setDate(values.date);
   $('body-reply').hidden = true;
   $('body-reply-text').value = '';
-  $('body-status').textContent = `已填入${found.join('、')}${dated ? '和日期' : ''}。AI 可能看錯，請對照照片再按「記錄」。`;
+  $('body-status').textContent = `已填入${found.join('、')}${dated ? '和日期' : ''}。可能會看錯，請對照照片再按「記錄」。`;
 }
 
 async function pasteReply() {
@@ -220,7 +220,7 @@ export async function initInfo(from, loaded) {
   for (const id of ['body-shoot', 'body-again']) $(id).addEventListener('click', () => $('body-file').click());
   $('body-drop').addEventListener('click', () => setPhoto(null));
   $('body-zoom').addEventListener('click', () => openViewer(photo, 'InBody 照片'));
-  $('body-ask').addEventListener('click', askClaude);
+  $('body-ask').addEventListener('click', askAI);
   $('body-copy').addEventListener('click', copyQuestion);
   $('body-paste').addEventListener('click', pasteReply);
   $('body-reply-use').addEventListener('click', () => useReply($('body-reply-text').value));

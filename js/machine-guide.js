@@ -34,7 +34,7 @@ function showPicker() {
   stopMotion();
   $('machine-title').textContent = photo ? '這是哪一台？' : '器械教學';
   $('machine-hint').textContent = photo
-    ? '找姿勢最像的圖點進去。這裡不會自動辨認照片，認不出來可以傳給 Claude。'
+    ? '找姿勢最像的圖點進去。這裡不會自動辨認照片，認不出來可以傳給 AI。'
     : '點一台看動畫、步驟和注意事項。';
   $('machine-shoot').textContent = photo ? '重拍一張' : '拍照對照';
   $('machine-pick').hidden = false;
@@ -122,14 +122,14 @@ async function takePhoto(e) {
   }
 }
 
-async function askClaude() {
+async function askAI() {
   $('machine-status').textContent = '';
   try {
     await navigator.share({ files: [photo], text: machineQuestion() });
-    $('machine-status').textContent = '如果 Claude 只收到照片，按「複製要問的文字」再貼過去。知道名稱後，回來點下面的圖看動畫。';
+    $('machine-status').textContent = '如果 AI 只收到照片，按「複製要問的文字」再貼過去。知道名稱後，回來點下面的圖看動畫。';
   } catch (err) {
     if (err.name === 'AbortError') return;
-    $('machine-status').textContent = '分享選單打不開。請按「複製要問的文字」，到 Claude 貼上，再用 Claude 的相機拍這台器械。';
+    $('machine-status').textContent = '分享選單打不開。請按「複製要問的文字」，到 AI 貼上，並附上器械的照片。';
   }
   $('machine-copy').hidden = false;
 }
@@ -137,9 +137,9 @@ async function askClaude() {
 async function copyQuestion() {
   try {
     await navigator.clipboard.writeText(machineQuestion());
-    $('machine-status').textContent = '已複製。到 Claude 貼上，並附上器械的照片。';
+    $('machine-status').textContent = '已複製。到 AI 貼上，並附上器械的照片。';
   } catch {
-    $('machine-status').textContent = '沒辦法自動複製。請直接問 Claude：「這是什麼健身器械？怎麼用？」並附上照片。';
+    $('machine-status').textContent = '沒辦法自動複製。請直接問 AI：「這是什麼健身器械？怎麼用？」並附上照片。';
   }
 }
 
@@ -163,7 +163,7 @@ export function initMachines({ onUse }) {
     const id = e.target.closest('[data-machine]')?.dataset.machine;
     if (id) showGuide(MACHINES.find((m) => m.id === id));
   });
-  $('machine-ask').addEventListener('click', askClaude);
+  $('machine-ask').addEventListener('click', askAI);
   $('machine-copy').addEventListener('click', copyQuestion);
   $('machine-close').addEventListener('click', () => $('machine-dialog').close());
   $('machine-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.target.close(); });

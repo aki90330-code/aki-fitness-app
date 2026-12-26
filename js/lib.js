@@ -377,7 +377,7 @@ export const INBODY_QUESTION = `請讀這張 InBody 報告的數字，只用下�
 內臟脂肪：（級）
 基礎代謝：（大卡）`;
 
-/** 從 Claude 的回覆找出 InBody 數值；找不到或明顯不合理的就略過 */
+/** 從 AI 的回覆找出 InBody 數值；找不到或明顯不合理的就略過 */
 export function parseInBody(text) {
   const plain = String(text ?? '').replace(/[*_|`]/g, ' ').replace(/(\d),(?=\d{3})/g, '$1');
   const pick = (name, min, max) => {
@@ -503,7 +503,7 @@ export const DEFAULT_QUESTION = '請看看我最近的訓練，給我下週的�
 
 const dayLabel = (ymd) => `${ymd}（${'日一二三四五六'[asDate(ymd).getDay()]}）`;
 
-/** 組出要貼給 Claude 的文字；weeks 為 0 代表全部。不含跑步標題，因為 Garmin 會把地名放進去 */
+/** 組出要貼給 AI 的文字；weeks 為 0 代表全部。不含跑步標題，因為 Garmin 會把地名放進去 */
 export function buildPrompt(data, { today, question, weeks, lifts, runs, weights }) {
   const first = asDate(today);
   first.setDate(first.getDate() - weeks * 7 + 1);
