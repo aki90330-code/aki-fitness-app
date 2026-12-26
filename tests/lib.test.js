@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/lib.js';
+import { EXERCISES } from '../js/exercises.js';
+import { CYCLE, MACHINES, drawMachine, joint, machineFor, machineQuestion, motionAt } from '../js/machines.js';
 
 test('時間與配速', () => {
   assert.equal(L.parseDuration('31:05'), 1865);
@@ -215,4 +217,26 @@ test('還能再做幾下', () => {
   assert.equal(L.parseBackup(backup(0)).sets[0].rir, 0);
   L.parseBackup(backup(null));
   for (const bad of [-1, 5, 1.5, '2']) assert.throws(() => L.parseBackup(backup(bad)), /損壞/);
+});
+
+test('器械教學：內容完整、都能記錄、動畫每一格都畫得出來', () => {
+  const names = new Set(EXERCISES.flatMap((g) => g.items.map((i) => i.name)));
+  assert.equal(new Set(MACHINES.map((m) => m.id)).size, MACHINES.length);
+  assert.equal(new Set(MACHINES.map((m) => m.ex)).size, MACHINES.length);
+  for (const m of MACHINES) {
+    assert.ok(names.has(m.ex), `${m.ex} 不在動作清單`);
+    for (const key of ['name', 'group', 'look', 'works', 'out', 'back']) assert.ok(m[key], `${m.id} 缺 ${key}`);
+    for (const key of ['setup', 'steps', 'care']) assert.ok(m[key].length >= 2, `${m.id} 的 ${key} 太少`);
+    for (let t = 0; t <= 1; t += 0.05) assert.doesNotMatch(drawMachine(m, t), /NaN|undefined|Infinity/, m.id);
+    assert.ok(machineQuestion().includes(m.name));
+  }
+  assert.equal(machineFor('腿推').id, 'leg-press');
+  assert.equal(machineFor('槓鈴深蹲'), undefined);
+  const k = joint([0, 0], [50, 0], 42, 1);
+  assert.ok(Math.abs(Math.hypot(...k) - 42) < 1e-9);
+  assert.deepEqual(motionAt(0), { phase: 'out', t: 0 });
+  assert.equal(motionAt(1400).phase, 'hold');
+  assert.equal(motionAt(1400).t, 1);
+  assert.equal(motionAt(CYCLE + 1400).phase, 'hold');
+  assert.equal(motionAt(CYCLE - 1).phase, 'rest');
 });

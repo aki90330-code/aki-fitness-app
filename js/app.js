@@ -1,5 +1,6 @@
 import * as L from './lib.js';
 import { EXERCISES, BAR_LIFTS } from './exercises.js';
+import { initMachines, showMachineLink } from './machine-guide.js';
 import { initRest, startRest, stopRest } from './rest.js';
 import { load, update, onExternalChange, newId } from './store.js';
 
@@ -138,6 +139,7 @@ function selectExercise(name) {
   setRir(null);
   setGoal(last?.goal);
   fillReps(goal ?? last?.reps ?? 8);
+  showMachineLink(name);
   renderLiftHints();
 }
 
@@ -695,6 +697,7 @@ refreshDates();
 reload();
 currentEx = data.sets.at(-1)?.ex ?? currentEx;
 render();
+initMachines({ onUse: selectExercise });
 selectExercise(currentEx);
 initRest();
 
