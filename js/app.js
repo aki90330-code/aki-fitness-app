@@ -39,6 +39,11 @@ function commit(change) {
 }
 
 function remove(kind, id) {
+  if (kind === 'sets') {
+    let undo;
+    if (commit((d) => { undo = L.removeSet(d, id); }) && undo) toast('已刪除', () => commit(undo));
+    return;
+  }
   let index;
   let removed;
   const ok = commit((d) => {
@@ -102,11 +107,54 @@ function selectExercise(name) {
   $('lift-ex').value = name;
   const sets = setsOf(name);
   const day = newestDate(sets);
-  const last = sets.filter((s) => s.date === day).at(-1);
+  const last = sets.filter((s) => s.date === day && !s.drop).at(-1);
+  setDrop(null);
   setUnit(last?.unit ?? 'kg');
   $('lift-kg').value = last ? L.fromKg(last.kg, unit) : defaultLoad(name, unit);
   $('lift-reps').value = last ? last.reps : 8;
   renderLiftHints();
+}
+
+// ── 中途降重：降重部分接在同一組後面，做完才開始休息 ──
+
+let dropFrom = null; // 降重前的重量與次數，做完後填回去給下一組用
+
+function setDrop(from) {
+  dropFrom = from;
+  $('drop-note').hidden = !from;
+  $('lift-save').textContent = from ? '記錄降重' : '記錄這組';
+  $('lift-drop').textContent = from ? '記錄，再降一次' : '記錄，接著降重';
+}
+
+function endDrop() {
+  if (!dropFrom) return;
+  setUnit(dropFrom.unit);
+  $('lift-kg').value = dropFrom.value;
+  $('lift-reps').value = dropFrom.reps;
+  setDrop(null);
+  renderLiftHints();
+}
+
+let editing = null;
+function editSet(id) {
+  editing = data.sets.find((s) => s.id === id);
+  if (!editing) return;
+  const u = editing.unit ?? 'kg';
+  $('edit-title').textContent = `修改 ${editing.ex}`;
+  $('edit-unit').textContent = `重量 ${u}`;
+  $('edit-kg').value = L.fromKg(editing.kg, u);
+  $('edit-reps').value = editing.reps;
+  $('edit-error').textContent = '';
+  $('edit-dialog').showModal();
+}
+
+/** 檢查輸入；有問題回傳 { error } */
+function readSet(kgId, repsId, u) {
+  const kg = $(kgId).value.trim() === '' ? 0 : L.toKg(readNumber(kgId), u);
+  const reps = readNumber(repsId);
+  if (!(kg >= 0 && kg <= 2000)) return { error: '重量請填數字，最多 2000 kg' };
+  if (!Number.isInteger(reps) || reps < 1 || reps > 9999) return { error: '次數請填 1 以上的整數' };
+  return { kg, reps };
 }
 
 const PLATE_LOOK = {
@@ -152,7 +200,7 @@ function renderLiftHints() {
   const before = setsOf(currentEx).filter((s) => s.date < $('lift-date').value);
   const day = newestDate(before);
   $('lift-last').textContent = equal + (day
-    ? `上次 ${L.formatDate(day)}：${before.filter((s) => s.date === day).map(L.formatSet).join('、')}`
+    ? `上次 ${L.formatDate(day)}：${L.formatSets(before.filter((s) => s.date === day))}`
     : '這個動作還沒有先前的紀錄');
 }
 
@@ -162,9 +210,10 @@ const groupBy = (list, key) => {
   return map;
 };
 
+/** open 是點整列時的動作：'run' 看詳細、'edit' 修改 */
 const itemRow = (kind, x, main, sub, open) => {
   const body = `<b>${main}</b>${sub ? `<small>${sub}</small>` : ''}`;
-  return `<div class="item">${open ? `<button class="open" data-run="${esc(x.id)}">${body}</button>` : `<div>${body}</div>`}` +
+  return `<div class="item">${open ? `<button class="open" data-${open}="${esc(x.id)}">${body}</button>` : `<div>${body}</div>`}` +
   `<button class="del" data-del="${kind}" data-id="${esc(x.id)}" aria-label="刪除這筆">×</button></div>`;
 };
 
@@ -174,7 +223,8 @@ function renderLift() {
   $('lift-day').textContent = today ? '今天的組數' : L.isDate(date) ? `${L.formatDate(date)}的組數` : '組數';
   const groups = groupBy(data.sets.filter((s) => s.date === date), 'ex');
   $('lift-list').innerHTML = [...groups].map(([ex, sets]) =>
-    `<h3>${esc(ex)}</h3>${sets.map((s, i) => itemRow('sets', s, `${L.formatLoad(s)} × ${s.reps}`, `第 ${i + 1} 組`)).join('')}`,
+    `<h3>${esc(ex)}</h3>${L.groupSets(sets).map((group, i) => group.map((s, j) =>
+      itemRow('sets', s, `${L.formatLoad(s)} × ${s.reps}`, `第 ${i + 1} 組${j ? '・降重' : ''}`, 'edit')).join('')).join('')}`,
   ).join('') || '<p class="empty">還沒有紀錄。選好動作、重量和次數，做完一組就按「記錄這組」。</p>';
 }
 
@@ -189,7 +239,7 @@ function renderRuns() {
   const runs = sortedRuns();
   $('run-list').innerHTML = runs.slice(0, runLimit).map((r) => itemRow('runs', r, runLine(r), esc(
     [L.formatDate(r.date), r.start?.slice(11, 16), r.hr ? `心率 ${r.hr}` : '', r.title].filter(Boolean).join('・'),
-  ), true)).join('') + (runs.length > runLimit ? moreButton('run') : '') ||
+  ), 'run')).join('') + (runs.length > runLimit ? moreButton('run') : '') ||
     '<p class="empty">還沒有跑步紀錄。從 Garmin 匯入，或手動新增一筆。</p>';
 }
 
@@ -293,7 +343,7 @@ function renderLog() {
   const days = [...new Set([...sets.keys(), ...runs.keys(), ...weights.keys()])].sort().reverse();
   $('log-list').innerHTML = days.slice(0, logLimit).map((day) => {
     const lifts = [...groupBy(sets.get(day) ?? [], 'ex')].map(([ex, list]) =>
-      `<p><b>${esc(ex)}</b>　${list.map(L.formatSet).join('、')}</p>`);
+      `<p><b>${esc(ex)}</b>　${L.formatSets(list)}</p>`);
     const weighed = (weights.get(day) ?? []).map((w) => `<p><b>體重</b>　${w.kg} kg</p>`);
     const ran = (runs.get(day) ?? []).map((r) => `<button class="open" data-run="${esc(r.id)}"><b>跑步</b>　${runLine(r)}</button>`);
     return `<div class="log-day"><h2>${L.formatDate(day)}</h2>${[...weighed, ...ran, ...lifts].join('')}</div>`;
@@ -411,6 +461,7 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   if (b.dataset.del) remove(b.dataset.del, b.dataset.id);
   if (b.dataset.run) showRun(b.dataset.run);
+  if (b.dataset.edit) editSet(b.dataset.edit);
   if (b.dataset.more === 'run') { runLimit += PAGE; renderRuns(); }
   if (b.dataset.more === 'log') { logLimit += PAGE; renderLog(); }
   if (b.dataset.step) {
@@ -468,6 +519,7 @@ $('ex-form').addEventListener('submit', (e) => {
 $('lift-kg').addEventListener('input', renderLiftHints);
 for (const b of document.querySelectorAll('[data-unit]')) b.addEventListener('click', () => switchUnit(b.dataset.unit));
 $('lift-date').addEventListener('change', (e) => {
+  endDrop();
   dateEdited['lift-date'] = e.target.value !== '' && e.target.value !== L.localDate();
   refreshDates();
   renderLift();
@@ -475,23 +527,49 @@ $('lift-date').addEventListener('change', (e) => {
 });
 for (const id of ['lift-kg', 'lift-reps']) $(id).addEventListener('focus', (e) => e.target.select());
 
-$('lift-form').addEventListener('submit', (e) => {
-  e.preventDefault();
+function recordSet(continues) {
   refreshDates();
-  const kg = $('lift-kg').value.trim() === '' ? 0 : L.toKg(readNumber('lift-kg'), unit);
-  const reps = readNumber('lift-reps');
+  const { kg, reps, error } = readSet('lift-kg', 'lift-reps', unit);
   const date = $('lift-date').value;
-  if (!(kg >= 0 && kg <= 2000)) return toast('重量請填數字，最多 2000 kg');
-  if (!Number.isInteger(reps) || reps < 1) return toast('次數請填 1 以上的整數');
+  if (error) return toast(error);
   if (!L.isDate(date)) return toast('請選日期');
-  const set = { id: newId(), date, ex: currentEx, kg, unit, reps };
+  const set = { id: newId(), date, ex: currentEx, kg, unit, reps, ...(dropFrom && { drop: true }) };
   if (!commit((d) => { d.sets.push(set); })) return;
   const live = date === L.localDate(); // 補記過去的日期不需要休息
-  if (live) startRest();
-  toast(`已記錄 ${currentEx} ${L.formatLoad(set)} × ${reps}`, () => {
+  if (continues) {
+    const value = readNumber('lift-kg') || 0;
+    stopRest();
+    setDrop(dropFrom ?? { value, unit, reps });
+    $('lift-kg').value = L.dropLoad(value, unit, value >= L.BAR[unit] ? defaultLoad(currentEx, unit) : 0);
+    renderLiftHints();
+  } else {
+    endDrop();
+    if (live) startRest();
+  }
+  toast(`已記錄 ${currentEx} ${L.formatLoad(set)} × ${reps}${set.drop ? '（降重）' : ''}`, () => {
+    endDrop();
     if (live) stopRest();
     remove('sets', set.id);
   });
+}
+$('lift-form').addEventListener('submit', (e) => { e.preventDefault(); recordSet(false); });
+$('lift-drop').addEventListener('click', () => recordSet(true));
+$('drop-cancel').addEventListener('click', () => {
+  endDrop();
+  if ($('lift-date').value === L.localDate()) startRest();
+});
+
+$('edit-cancel').addEventListener('click', () => $('edit-dialog').close());
+$('edit-form').addEventListener('input', () => { $('edit-error').textContent = ''; });
+$('edit-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const { kg, reps, error } = readSet('edit-kg', 'edit-reps', editing.unit ?? 'kg');
+  if (error) { $('edit-error').textContent = error; return; }
+  const { id } = editing;
+  if (commit((d) => { Object.assign(d.sets.find((s) => s.id === id) ?? {}, { kg, reps }); })) {
+    $('edit-dialog').close();
+    toast('已修改');
+  }
 });
 
 $('run-date').addEventListener('change', (e) => {

@@ -167,3 +167,25 @@ test('公斤與磅', () => {
   assert.equal(L.parseBackup(JSON.stringify({ ...L.emptyData(), sets: [set] })).sets[0].unit, 'lb');
   assert.throws(() => L.parseBackup(JSON.stringify({ ...L.emptyData(), sets: [{ ...set, unit: 'oz' }] })), /損壞/);
 });
+
+test('中途降重：分組、文字、建議重量、刪除與復原', () => {
+  const mk = (id, kg, reps, drop) => ({ id, date: '2026-12-26', ex: '深蹲', kg, reps, ...(drop && { drop }) });
+  const sets = [mk('a', 100, 8), mk('b', 100, 5), mk('c', 80, 4, true), mk('d', 60, 3, true), mk('e', 100, 6)];
+  assert.deepEqual(L.groupSets(sets).map((g) => g.length), [1, 3, 1]);
+  assert.equal(L.formatSets(sets), '100kg×8、100kg×5→80kg×4→60kg×3、100kg×6');
+  assert.equal(L.dropLoad(100, 'kg'), 80);
+  assert.equal(L.dropLoad(135, 'lb', 45), 110);
+  assert.equal(L.dropLoad(22.5, 'kg', 20), 20);
+  assert.equal(L.dropLoad(5, 'kg'), 2.5);
+  assert.equal(L.dropLoad(0, 'kg'), 0);
+  const data = { ...L.emptyData(), sets: [...sets] };
+  const undo = L.removeSet(data, 'b');
+  assert.equal(L.formatSets(data.sets), '100kg×8、80kg×4→60kg×3、100kg×6'); // 不會誤接到前一組
+  undo(data);
+  assert.deepEqual(data.sets, sets);
+  const undoDrop = L.removeSet(data, 'c');
+  assert.equal(L.formatSets(data.sets), '100kg×8、100kg×5→60kg×3、100kg×6');
+  undoDrop(data);
+  assert.deepEqual(data.sets, sets);
+  assert.equal(L.removeSet(data, 'zzz'), null);
+});

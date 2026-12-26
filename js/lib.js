@@ -54,6 +54,38 @@ export const convertLoad = (value, from, to) => (from === to ? value : round(fro
 export const formatLoad = ({ kg, unit = 'kg' }, gap = ' ') => (kg > 0 ? `${fromKg(kg, unit)}${gap}${unit}` : '自體重');
 export const formatSet = (s) => `${formatLoad(s, '')}×${s.reps}`;
 
+/** 中途降重續做的部分（drop）和前面那筆算同一組 */
+export function groupSets(sets) {
+  const groups = [];
+  for (const s of sets) s.drop && groups.length ? groups.at(-1).push(s) : groups.push([s]);
+  return groups;
+}
+export const formatSets = (sets) => groupSets(sets).map((g) => g.map(formatSet).join('→')).join('、');
+
+/** 降重的建議重量：八成，取到槓片湊得出來的重量，且一定比原本輕 */
+export function dropLoad(value, unit, min = 0) {
+  const step = unit === 'lb' ? 5 : 2.5;
+  const next = Math.round((value * 0.8) / step) * step;
+  return Math.max(min, Math.min(value, next < value ? next : value - step), 0);
+}
+
+/** 刪除一筆；若它後面接著降重，由下一筆頂替成主要的一組。回傳可用來復原的函式 */
+export function removeSet(data, id) {
+  const before = data.sets;
+  const i = before.findIndex((s) => s.id === id);
+  if (i < 0) return null;
+  const gone = before[i];
+  const next = before.slice(i + 1).find((s) => s.date === gone.date && s.ex === gone.ex);
+  const promote = !gone.drop && next?.drop ? next.id : null;
+  const flag = (sets, drop) => sets.map((s) => (s.id === promote ? { ...s, drop } : s));
+  data.sets = flag(before.filter((s) => s.id !== id), false);
+  return (d) => {
+    const sets = flag(d.sets, true);
+    sets.splice(i, 0, gone);
+    d.sets = sets;
+  };
+}
+
 /** "1:02:33"、"31:05.4" → 秒；無法辨識回傳 null */
 export function parseDuration(text) {
   const t = String(text ?? '').trim();
@@ -300,7 +332,8 @@ export const emptyData = () => ({ version: 1, sets: [], runs: [], weights: [], c
 const isNum = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
 const isText = (s, max) => typeof s === 'string' && s.length <= max;
 const validSet = (s) => s && isText(s.id, 64) && isDate(s.date) && isText(s.ex, 60) && s.ex !== '' &&
-  isNum(s.kg, 0, 2000) && (s.unit == null || s.unit === 'kg' || s.unit === 'lb') && Number.isInteger(s.reps) && isNum(s.reps, 1, 10000);
+  isNum(s.kg, 0, 2000) && (s.unit == null || s.unit === 'kg' || s.unit === 'lb') &&
+  (s.drop == null || typeof s.drop === 'boolean') && Number.isInteger(s.reps) && isNum(s.reps, 1, 10000);
 const validExtra = (list) => list == null || (Array.isArray(list) && list.every((e) =>
   Array.isArray(e) && e.length === 2 && isText(e[0], 60) && isText(e[1], 60)));
 const validLaps = (list) => list == null || (Array.isArray(list) && list.every((l) =>
@@ -401,10 +434,10 @@ export function buildPrompt(data, { today, question, weeks, lifts, runs, weights
     for (const s of recent(data.sets)) {
       if (!days.has(s.date)) days.set(s.date, new Map());
       const day = days.get(s.date);
-      day.set(s.ex, [...(day.get(s.ex) ?? []), formatSet(s)]);
+      day.set(s.ex, [...(day.get(s.ex) ?? []), s]);
     }
-    parts.push(section('重訓（重量×次數，每項是一組；lb 是磅）', [...days].map(([date, day]) =>
-      `- ${dayLabel(date)}：${[...day].map(([ex, sets]) => `${ex} ${sets.join('、')}`).join('；')}`)));
+    parts.push(section('重訓（重量×次數，每項是一組；→ 是同一組中途降重續做；lb 是磅）', [...days].map(([date, day]) =>
+      `- ${dayLabel(date)}：${[...day].map(([ex, sets]) => `${ex} ${formatSets(sets)}`).join('；')}`)));
   }
   if (runs) {
     parts.push(section('跑步', recent(data.runs).map((r) => `- ${dayLabel(r.date)}：` + [
