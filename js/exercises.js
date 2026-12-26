@@ -7,14 +7,14 @@ export const EXERCISES = [
   ] },
   { group: '胸', items: [
     { name: '槓鈴臥推', bar: true }, { name: '上斜槓鈴臥推', bar: true }, { name: '啞鈴臥推' },
-    { name: '啞鈴飛鳥' }, { name: '伏地挺身', body: true }, { name: '雙槓撐體', body: true }, { name: '坐姿胸推' }, { name: '蝴蝶機夾胸' },
+    { name: '伏地挺身', body: true }, { name: '雙槓撐體', body: true }, { name: '坐姿胸推' }, { name: '蝴蝶機夾胸' },
   ] },
   { group: '背', items: [
     { name: '槓鈴划船', bar: true }, { name: '引體向上', body: true }, { name: '滑輪下拉' }, { name: '坐姿划船' }, { name: '啞鈴划船' },
     { name: '輔助引體向上', body: true }, { name: '背部伸展', body: true },
   ] },
   { group: '肩', items: [
-    { name: '槓鈴肩推', bar: true }, { name: '啞鈴肩推' }, { name: '側平舉' }, { name: '臉拉' }, { name: '器械肩推' }, { name: '反向飛鳥' },
+    { name: '槓鈴肩推', bar: true }, { name: '啞鈴肩推' }, { name: '側平舉' }, { name: '啞鈴飛鳥' }, { name: '臉拉' }, { name: '器械肩推' }, { name: '反向飛鳥' },
   ] },
   { group: '手臂', items: [
     { name: '啞鈴彎舉' }, { name: '槓鈴彎舉', bar: true }, { name: '三頭下壓' }, { name: '窄握臥推', bar: true },
