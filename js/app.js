@@ -5,13 +5,13 @@ import { load, update, onExternalChange, newId } from './store.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const NEW_EXERCISE = '__new__';
-const TABS = { lift: '重訓', run: '跑步', log: '歷史', backup: '備份' };
+const TABS = { lift: '重訓', run: '跑步', weight: '體重', log: '歷史', backup: '備份' };
 const PAGE = 60;
 
 let data = L.emptyData();
 let runLimit = PAGE;
 let logLimit = PAGE;
-const dateEdited = { 'lift-date': false, 'run-date': false };
+const dateEdited = { 'lift-date': false, 'run-date': false, 'weight-date': false };
 
 // ── 提示與儲存 ─────────────────────────────
 
@@ -231,19 +231,39 @@ async function importRuns(files) {
   toast([...lines, ...problems].join('\n'));
 }
 
+// ── 體重 ─────────────────────────────
+
+const changeText = (n) => (n === 0 ? '和上次一樣' : `比上次${n > 0 ? '增加' : '減少'} ${Math.abs(n)} kg`);
+
+function renderWeight() {
+  const today = L.localDate();
+  const history = L.weightHistory(data.weights);
+  const doneToday = history.some((w) => w.date === today);
+  const due = L.isSunday(today) && !doneToday;
+  $('weight-due').hidden = !due;
+  $('weight-status').textContent = due ? '今天是週日，記得量體重。'
+    : doneToday ? '今天已經量過了，再記錄一次會更新今天的數字。'
+      : `下次量測：${L.formatDate(L.nextSunday(today))}`;
+  $('weight-list').innerHTML = history.map((w) => itemRow('weights', w, `${w.kg} kg`,
+    [L.formatDate(w.date), w.change === null ? '' : changeText(w.change)].filter(Boolean).join('・'))).join('') ||
+    '<p class="empty">還沒有體重紀錄。每週日量一次，這裡會列出和上次的差距。</p>';
+}
+
 // ── 歷史、摘要、備份 ─────────────────────────────
 
 function renderLog() {
   const sets = groupBy(data.sets, 'date');
   const runs = groupBy(sortedRuns(), 'date');
-  const days = [...new Set([...sets.keys(), ...runs.keys()])].sort().reverse();
+  const weights = groupBy(data.weights, 'date');
+  const days = [...new Set([...sets.keys(), ...runs.keys(), ...weights.keys()])].sort().reverse();
   $('log-list').innerHTML = days.slice(0, logLimit).map((day) => {
     const lifts = [...groupBy(sets.get(day) ?? [], 'ex')].map(([ex, list]) =>
       `<p><b>${esc(ex)}</b>　${list.map((s) => `${s.kg > 0 ? s.kg : '自體重'}×${s.reps}`).join('、')}</p>`);
+    const weighed = (weights.get(day) ?? []).map((w) => `<p><b>體重</b>　${w.kg} kg</p>`);
     const ran = (runs.get(day) ?? []).map((r) => `<button class="open" data-run="${esc(r.id)}"><b>跑步</b>　${runLine(r)}</button>`);
-    return `<div class="log-day"><h2>${L.formatDate(day)}</h2>${[...ran, ...lifts].join('')}</div>`;
+    return `<div class="log-day"><h2>${L.formatDate(day)}</h2>${[...weighed, ...ran, ...lifts].join('')}</div>`;
   }).join('') + (days.length > logLimit ? moreButton('log') : '') ||
-    '<p class="empty" style="padding-top:20px">記錄重訓或跑步後，每天的內容會排在這裡。</p>';
+    '<p class="empty" style="padding-top:20px">記錄重訓、跑步或體重後，每天的內容會排在這裡。</p>';
 }
 
 function renderSummary() {
@@ -254,7 +274,7 @@ function renderSummary() {
   const km = data.runs.filter(inWeek).reduce((sum, r) => sum + r.km, 0);
   $('week').textContent = `本週重訓 ${liftDays} 天，跑步 ${L.formatKm(km)} km`;
   $('backup-status').textContent =
-    `目前有 ${data.sets.length} 組重訓、${data.runs.length} 筆跑步。` +
+    `目前有 ${data.sets.length} 組重訓、${data.runs.length} 筆跑步、${data.weights.length} 筆體重。` +
     (data.lastBackup ? `上次備份：${L.formatDate(data.lastBackup)}。` : '還沒有備份過。');
 }
 
@@ -284,7 +304,7 @@ async function restoreBackup(file) {
     const backup = L.parseBackup(await file.text());
     let result;
     if (commit((d) => { result = L.mergeBackup(d, backup); return result.data; })) {
-      toast(`已補上 ${result.sets} 組重訓、${result.runs} 筆跑步`);
+      toast(`已補上 ${result.sets} 組重訓、${result.runs} 筆跑步、${result.weights} 筆體重`);
     }
   } catch (err) {
     toast(`沒有還原：${err.message}`);
@@ -298,6 +318,7 @@ function render() {
   renderLift();
   renderLiftHints();
   renderRuns();
+  renderWeight();
   renderLog();
   renderSummary();
 }
@@ -402,6 +423,27 @@ $('run-form').addEventListener('submit', (e) => {
   refreshDates();
   $('run-pace').textContent = '配速 –';
   toast(`已記錄 ${L.formatKm(km)} km`, () => remove('runs', run.id));
+});
+
+$('weight-date').addEventListener('change', (e) => {
+  dateEdited['weight-date'] = e.target.value !== '' && e.target.value !== L.localDate();
+  refreshDates();
+});
+$('weight-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  refreshDates();
+  const kg = readNumber('weight-kg');
+  const date = $('weight-date').value;
+  if (!(kg >= 20 && kg <= 400)) return toast('體重請填 20 到 400 的公斤數');
+  if (!L.isDate(date) || date > L.localDate()) return toast('日期不能晚於今天');
+  const entry = { id: newId(), date, kg };
+  const put = (list) => commit((d) => { d.weights = [...d.weights.filter((w) => w.date !== date), ...list]; });
+  const before = data.weights.filter((w) => w.date === date);
+  if (!put([entry])) return;
+  $('weight-kg').value = '';
+  dateEdited['weight-date'] = false;
+  refreshDates();
+  toast(`${before.length ? '已更新' : '已記錄'} ${L.formatDate(date)} 體重 ${kg} kg`, () => put(before));
 });
 
 $('run-files').addEventListener('change', async (e) => {

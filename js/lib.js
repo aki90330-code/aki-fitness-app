@@ -286,7 +286,7 @@ export function platesPerSide(kg, bar = 20) {
   return { plates, rest: Math.round(rest * 1000) / 1000, belowBar: false };
 }
 
-export const emptyData = () => ({ version: 1, sets: [], runs: [], customExercises: [], lastBackup: null });
+export const emptyData = () => ({ version: 1, sets: [], runs: [], weights: [], customExercises: [], lastBackup: null });
 
 const isNum = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
 const isText = (s, max) => typeof s === 'string' && s.length <= max;
@@ -300,6 +300,25 @@ const validRun = (r) => r && isText(r.id, 64) && isDate(r.date) && isNum(r.km, 0
   isNum(r.sec, 1, 1e7) && (r.hr == null || isNum(r.hr, 1, 300)) && isText(r.title ?? '', 500) && validExtra(r.extra) && validLaps(r.laps) &&
   (r.start == null || (isText(r.start, 30) && !Number.isNaN(Date.parse(r.start))));
 
+const validWeight = (w) => w && isText(w.id, 64) && isDate(w.date) && isNum(w.kg, 1, 1000);
+
+export const isSunday = (ymd) => asDate(ymd).getDay() === 0;
+
+/** 今天是週日就回傳今天，否則回傳接下來的週日 */
+export function nextSunday(ymd) {
+  const d = asDate(ymd);
+  d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+  return localDate(d);
+}
+
+/** 由新到舊，附上和前一次量測的差距（第一筆是 null） */
+export function weightHistory(weights) {
+  const sorted = [...weights].sort((a, b) => (a.date < b.date ? 1 : -1));
+  return sorted.map((w, i) => ({
+    ...w, change: sorted[i + 1] ? Math.round((w.kg - sorted[i + 1].kg) * 10) / 10 : null,
+  }));
+}
+
 /** 驗證備份內容；任何一筆不對就整份拒絕，避免悄悄漏資料 */
 export function parseBackup(text) {
   let data;
@@ -307,10 +326,12 @@ export function parseBackup(text) {
   if (data?.version !== 1 || !Array.isArray(data.sets) || !Array.isArray(data.runs)) {
     throw new Error('這不是這個 app 的備份檔');
   }
-  if (!data.sets.every(validSet) || !data.runs.every(validRun)) throw new Error('備份檔內容有損壞');
+  const weights = data.weights ?? []; // 舊版備份沒有體重
+  if (!Array.isArray(weights) || !weights.every(validWeight) ||
+      !data.sets.every(validSet) || !data.runs.every(validRun)) throw new Error('備份檔內容有損壞');
   const custom = Array.isArray(data.customExercises) ? data.customExercises : [];
   return {
-    ...emptyData(), sets: data.sets, runs: data.runs,
+    ...emptyData(), sets: data.sets, runs: data.runs, weights,
     customExercises: custom.filter((n) => isText(n, 60) && n),
     lastBackup: isText(data.lastBackup, 30) ? data.lastBackup : null,
   };
@@ -320,6 +341,8 @@ export function parseBackup(text) {
 export function mergeBackup(current, backup) {
   const ids = new Set(current.sets.map((s) => s.id));
   const newSets = backup.sets.filter((s) => !ids.has(s.id));
+  const weighed = new Set(current.weights.map((w) => w.date)); // 一天一筆，以手機上的為準
+  const newWeights = backup.weights.filter((w) => !weighed.has(w.date));
   const runIds = new Set(current.runs.map((r) => r.id));
   const merged = mergeRuns(current.runs, backup.runs.filter((r) => !runIds.has(r.id)));
   return {
@@ -327,9 +350,11 @@ export function mergeBackup(current, backup) {
       ...current,
       sets: [...current.sets, ...newSets],
       runs: merged.runs,
+      weights: [...current.weights, ...newWeights],
       customExercises: [...new Set([...current.customExercises, ...backup.customExercises])],
     },
     sets: newSets.length,
     runs: merged.added,
+    weights: newWeights.length,
   };
 }

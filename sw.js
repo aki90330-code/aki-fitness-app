@@ -13,7 +13,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
-      const res = await fetch(e.request, { signal: AbortSignal.timeout(5000) });
+      const res = await fetch(e.request, { cache: 'no-cache', signal: AbortSignal.timeout(5000) });
       if (res.ok) await cache.put(e.request, res.clone());
       return res;
     } catch (err) {

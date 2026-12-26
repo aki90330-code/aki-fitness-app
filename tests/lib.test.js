@@ -103,3 +103,18 @@ test('每公里分段', () => {
   assert.deepEqual(splits.map((s) => [s.km, Math.round(s.sec)]), [[1, 300], [1, 350], [0.3, 120]]);
   assert.deepEqual(L.kmSplits([]), []);
 });
+
+test('體重：週日、差距、舊備份、合併', () => {
+  assert.equal(L.isSunday('2026-12-27'), true);
+  assert.equal(L.nextSunday('2026-12-27'), '2026-12-27');
+  assert.equal(L.nextSunday('2026-12-28'), '2027-01-03');
+  const weights = [{ id: 'a', date: '2026-12-20', kg: 70.3 }, { id: 'c', date: '2027-01-03', kg: 70.1 }, { id: 'b', date: '2026-12-27', kg: 69.9 }];
+  assert.deepEqual(L.weightHistory(weights).map((w) => [w.id, w.change]), [['c', 0.2], ['b', -0.4], ['a', null]]);
+  const { weights: _, ...old } = L.emptyData();
+  assert.deepEqual(L.parseBackup(JSON.stringify(old)).weights, []);
+  const phone = { ...L.emptyData(), weights: [{ id: 'z', date: '2026-12-20', kg: 71 }] };
+  const merged = L.mergeBackup(phone, L.parseBackup(JSON.stringify({ ...L.emptyData(), weights })));
+  assert.equal(merged.weights, 2);
+  assert.equal(merged.data.weights.find((w) => w.date === '2026-12-20').kg, 71);
+  assert.throws(() => L.parseBackup(JSON.stringify({ ...L.emptyData(), weights: [{ id: 'x', date: '2026-12-20' }] })), /損壞/);
+});
