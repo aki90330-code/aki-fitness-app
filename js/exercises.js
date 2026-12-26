@@ -24,3 +24,62 @@ export const EXERCISES = [
 export const BAR_LIFTS = new Set(EXERCISES.flatMap((g) => g.items).filter((i) => i.bar).map((i) => i.name));
 /** 用到自己體重的動作：記錄的重量不等於真正的負荷，不推算 1RM */
 export const BODYWEIGHT = new Set(EXERCISES.flatMap((g) => g.items).filter((i) => i.body).map((i) => i.name));
+
+// ── 使用者自己編輯過的動作 ──
+// 內建和自訂動作的更動都記在 customGroups：動作 → 分類；HIDDEN 代表不列在清單。
+// 「原名:新名字」→ 內建動作的名字，讓改過名的內建動作保留槓片圖、教學，以及徒手動作不推算 1RM。
+
+export const HIDDEN = '已隱藏';
+export const GROUPS = EXERCISES.map((g) => g.group);
+const ORIGIN = '原名:';
+const HOME = new Map(EXERCISES.flatMap((g) => g.items.map((i) => [i.name, g.group])));
+export const isBuiltIn = (name) => HOME.has(name);
+
+/** 所有動作的名字，自訂的在前面；包含已隱藏的 */
+export const exerciseNames = (data) => [...new Set([...data.customExercises, ...data.sets.map((s) => s.ex)])]
+  .filter((n) => !isBuiltIn(n)).concat([...HOME.keys()]);
+
+/** 還沒歸類是空字串 */
+export function groupOf(data, name) {
+  const group = Object.hasOwn(data.customGroups, name) ? data.customGroups[name] : HOME.get(name);
+  return group === HIDDEN || GROUPS.includes(group) ? group : '';
+}
+export const homeGroup = (name) => HOME.get(name) ?? '';
+
+/** 原本是哪個內建動作；自己新增的動作就是它自己 */
+export function originOf(data, name) {
+  const origin = Object.hasOwn(data.customGroups, ORIGIN + name) ? data.customGroups[ORIGIN + name] : name;
+  return isBuiltIn(origin) && !isBuiltIn(name) ? origin : name;
+}
+/** 內建動作現在叫什麼 */
+export const currentName = (data, builtIn) => (groupOf(data, builtIn) === HIDDEN &&
+  exerciseNames(data).find((n) => n !== builtIn && originOf(data, n) === builtIn && groupOf(data, n) !== HIDDEN)) || builtIn;
+export const bodyweightNames = (data) => new Set(exerciseNames(data).filter((n) => BODYWEIGHT.has(originOf(data, n))));
+
+export function setGroup(data, name, group) {
+  data.customGroups = Object.fromEntries([...Object.entries(data.customGroups).filter(([n]) => n !== name), [name, group]]);
+}
+
+/** 改回內建動作原本的名字可以；和其他動作同名就不行，避免兩個動作的紀錄混在一起 */
+export const canRename = (data, from, to) => !exerciseNames(data).includes(to) ||
+  (originOf(data, from) === to && groupOf(data, to) === HIDDEN && !data.sets.some((s) => s.ex === to));
+
+/** 改名，以前的紀錄一起改 */
+export function renameExercise(data, from, to, group) {
+  const origin = originOf(data, from);
+  for (const s of data.sets) if (s.ex === from) s.ex = to;
+  data.customExercises = data.customExercises.filter((n) => n !== from && n !== to);
+  if (!isBuiltIn(to)) data.customExercises.push(to);
+  data.customGroups = Object.fromEntries(Object.entries(data.customGroups).filter(([n]) => n !== from && n !== ORIGIN + from));
+  if (isBuiltIn(from)) setGroup(data, from, HIDDEN);
+  setGroup(data, to, group);
+  if (isBuiltIn(origin) && !isBuiltIn(to)) setGroup(data, ORIGIN + to, origin);
+}
+
+/** 有紀錄的或內建的只是隱藏；沒有紀錄的自訂動作就直接刪掉 */
+export const onlyHides = (data, name) => isBuiltIn(originOf(data, name)) || data.sets.some((s) => s.ex === name);
+export function removeExercise(data, name) {
+  if (onlyHides(data, name)) return setGroup(data, name, HIDDEN);
+  data.customExercises = data.customExercises.filter((n) => n !== name);
+  data.customGroups = Object.fromEntries(Object.entries(data.customGroups).filter(([n]) => n !== name));
+}

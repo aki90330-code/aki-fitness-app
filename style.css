@@ -133,7 +133,7 @@ textarea{resize:vertical;line-height:1.5}
 #drop-note{padding:10px 12px;border-radius:10px;background:#38302d;font-size:15px}
 #drop-note button{display:block;min-height:44px;padding:0;border:0;background:none;color:var(--yellow);font-weight:700;text-decoration:underline}
 .item .open[data-edit]::after{content:"修改"}
-#edit-error{min-height:1.5em;margin:8px 0 0;font-size:15px;color:var(--link)}
+#edit-error,#ex-error{min-height:1.5em;margin:8px 0 0;font-size:15px;color:var(--link)}
 #edit-form .pair~.pair{margin-top:14px}
 .rir{margin-bottom:14px;font-weight:600}
 .rir small{font-size:14px;font-weight:400;color:#d8ccc6}
@@ -141,7 +141,7 @@ textarea{resize:vertical;line-height:1.5}
 .rir button{min-height:48px;padding:0;border:0;background:none;color:#fff;font-size:18px;font-weight:700}
 .rir button+button{border-left:1px solid #52463f}
 .rir [aria-pressed=true]{background:#f7f1ee;color:#231e1c}
-#machine-open,#machine-back,#organize-open{min-height:44px;padding:0;border:0;background:none;color:var(--link);font-size:15px;font-weight:700;text-align:left;text-decoration:underline}
+#machine-open,#machine-back,#organize-open,#ex-edit,#ex-remove{min-height:44px;padding:0;border:0;background:none;color:var(--link);font-size:15px;font-weight:700;text-align:left;text-decoration:underline}
 #machine-img{display:block;width:100%;max-height:150px;object-fit:contain;border-radius:10px;background:var(--floor)}
 #machine-photo .go{margin-top:10px}
 #machine-status{margin:8px 0 0}
@@ -165,12 +165,12 @@ textarea{resize:vertical;line-height:1.5}
 #machine-guide ul{margin:0 0 12px;padding-left:1.2em}
 .care{margin-top:18px;padding:12px 14px 2px;border-radius:12px;background:light-dark(#fff4cf,#3a3116)}
 .care h3{margin-top:0}
-#machine-open,#organize-open{display:block;margin-top:8px}
+#machine-open,#organize-open,#ex-edit,#ex-remove{display:block;margin-top:8px}
 #ex-group-box{display:block;margin-top:14px}
 #organize-dialog{max-height:calc(100dvh - 48px)}
 #organize-zones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .zone{min-height:92px;padding:4px 8px 8px;border:2px solid var(--line);border-radius:12px}
-.zone:first-child{grid-column:1/-1}
+.zone:first-child,.zone:last-child{grid-column:1/-1}
 .zone-title{display:block;width:100%;min-height:36px;padding:0 2px;border:0;background:none;color:var(--soft);font-weight:700;text-align:left}
 .picking .zone{border-style:dashed;border-color:var(--link)}
 .zone.over{border-color:var(--yellow);background:var(--field)}

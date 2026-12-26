@@ -1,5 +1,5 @@
 import * as L from './lib.js';
-import { EXERCISES, BAR_LIFTS } from './exercises.js';
+import * as X from './exercises.js';
 import { initMachines, showMachineLink } from './machine-guide.js';
 import { initOrganize, openOrganize } from './organize.js';
 import { initInfo, renderInfo } from './body.js';
@@ -72,41 +72,111 @@ const readNumber = (id) => {
   return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
 };
 
-const BUILT_IN = new Set(EXERCISES.flatMap((g) => g.items.map((i) => i.name)));
-const GROUPS = EXERCISES.map((g) => g.group);
-const customNames = () => [...new Set([...data.customExercises, ...data.sets.map((s) => s.ex)])].filter((n) => !BUILT_IN.has(n));
-/** 自訂動作的分類；還沒歸類是空字串 */
-const groupOf = (name) => {
-  const group = Object.hasOwn(data.customGroups, name) ? data.customGroups[name] : '';
-  return GROUPS.includes(group) ? group : '';
-};
-const setGroup = (d, name, group) => { d.customGroups = Object.fromEntries([...Object.entries(d.customGroups), [name, group]]); };
+const visibleNames = () => X.exerciseNames(data).filter((n) => X.groupOf(data, n) !== X.HIDDEN);
 
 function renderExercises(selected) {
-  const custom = customNames();
-  const option = (n) => `<option value="${esc(n)}">${esc(n)}</option>`;
-  const mine = (group) => custom.filter((n) => groupOf(n) === group).map(option).join('');
-  const loose = mine('');
+  const names = X.exerciseNames(data);
+  // 從器械教學選到已隱藏的動作時，還是要選得到
+  const place = (n) => (X.groupOf(data, n) === X.HIDDEN && n === selected ? X.homeGroup(n) : X.groupOf(data, n));
+  const options = (group) => names.filter((n) => place(n) === group).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  const loose = options('');
+  const organize = names.some((n) => !X.isBuiltIn(n) || X.groupOf(data, n) === X.HIDDEN);
   $('lift-ex').innerHTML =
     (loose ? `<optgroup label="自訂">${loose}</optgroup>` : '') +
-    EXERCISES.map((g) => `<optgroup label="${g.group}">${mine(g.group)}${g.items.map((i) => option(i.name)).join('')}</optgroup>`).join('') +
+    X.GROUPS.map((g) => `<optgroup label="${g}">${options(g)}</optgroup>`).join('') +
     `<optgroup label="管理"><option value="${NEW_EXERCISE}">＋ 新增動作…</option>${
-      custom.length ? `<option value="${ORGANIZE}">整理自訂動作…</option>` : ''}</optgroup>`;
+      organize ? `<option value="${ORGANIZE}">整理動作…</option>` : ''}</optgroup>`;
   $('lift-ex').value = selected;
   showOrganizeLink();
 }
 
-/** 目前的動作是還沒歸類的自訂動作時，直接給入口 */
+/** 目前的動作還沒歸類時，直接給入口 */
 function showOrganizeLink() {
-  const show = !BUILT_IN.has(currentEx) && groupOf(currentEx) === '';
+  const show = X.groupOf(data, currentEx) === '';
   $('organize-open').hidden = !show;
   if (show) $('organize-open').textContent = `把「${currentEx}」歸到分類`;
 }
 
+// ── 新增、編輯動作 ──
+
+let editingEx = null; // null 是新增
+
+function openExercise(name) {
+  editingEx = name;
+  $('ex-title').textContent = name === null ? '新增動作' : '編輯動作';
+  $('ex-save').textContent = name === null ? '新增' : '儲存';
+  $('ex-name').value = name ?? '';
+  const group = name === null ? '' : X.groupOf(data, name);
+  $('ex-group').value = group === X.HIDDEN ? X.homeGroup(name) : group;
+  $('ex-error').textContent = '';
+  $('ex-remove').hidden = $('ex-note').hidden = name === null;
+  if (name !== null) $('ex-remove').textContent = X.onlyHides(data, name) ? '從清單隱藏（紀錄會留著）' : '刪除這個動作';
+  $('ex-dialog').showModal();
+}
+
+function saveExercise() {
+  const name = $('ex-name').value.trim();
+  const group = $('ex-group').value;
+  if (!name) return;
+  if (editingEx !== null) {
+    if (name !== editingEx && !X.canRename(data, editingEx, name)) {
+      $('ex-error').textContent = `已經有「${name}」了，請換一個名字`;
+      return;
+    }
+    const old = editingEx;
+    const saved = commit((d) => { name === old ? X.setGroup(d, name, group) : X.renameExercise(d, old, name, group); });
+    $('ex-dialog').close(); // 沒存成功時，提示才看得到
+    if (!saved) return;
+    if (currentEx === old) {
+      currentEx = name;
+      renderExercises(name);
+      renderLift();
+      renderLiftHints();
+      linkMachine();
+    }
+    toast(name === old ? `已儲存「${name}」` : `已改成「${name}」，以前的紀錄也一起改了`);
+    return;
+  }
+  const known = X.exerciseNames(data).includes(name);
+  const hidden = X.groupOf(data, name) === X.HIDDEN;
+  const change = (d) => {
+    if (!known) d.customExercises.push(name);
+    if (group || hidden) X.setGroup(d, name, group || X.homeGroup(name));
+  };
+  if ((known && !group && !hidden) || commit(change)) {
+    $('ex-dialog').close();
+    selectExercise(name);
+  }
+}
+
+/** 隱藏或刪除；正在用的動作不見了，就換到清單上的第一個 */
+function dropExercise(name) {
+  if (!visibleNames().some((n) => n !== name)) { toast('清單上至少要留一個動作'); return false; }
+  if (!commit((d) => X.removeExercise(d, name))) return false;
+  if (currentEx === name) selectExercise(firstVisible());
+  return true;
+}
+
+function removeEditing() {
+  const name = editingEx;
+  const { customExercises, customGroups } = data;
+  const hides = X.onlyHides(data, name);
+  $('ex-dialog').close();
+  if (dropExercise(name)) toast(hides ? `已隱藏「${name}」` : `已刪除「${name}」`, () => {
+    if (commit((d) => {
+      if (customExercises.includes(name) && !d.customExercises.includes(name)) d.customExercises.push(name);
+      X.setGroup(d, name, Object.hasOwn(customGroups, name) ? customGroups[name] : X.homeGroup(name));
+    })) selectExercise(name);
+  });
+}
+
+const firstVisible = () => [...$('lift-ex').options].map((o) => o.value).find((n) => visibleNames().includes(n));
+const linkMachine = () => showMachineLink(X.originOf(data, currentEx), currentEx);
+
 let currentEx = '槓鈴深蹲';
 let unit = 'kg';
 const STEP = { kg: 2.5, lb: 5 };
-const defaultLoad = (ex, u) => (BAR_LIFTS.has(ex) ? L.BAR[u] : 0);
+const defaultLoad = (ex, u) => (X.BAR_LIFTS.has(X.originOf(data, ex)) ? L.BAR[u] : 0);
 
 function setUnit(next) {
   unit = next;
@@ -156,7 +226,7 @@ function setRir(n) {
 
 function selectExercise(name) {
   currentEx = name;
-  $('lift-ex').value = name;
+  renderExercises(name);
   const sets = setsOf(name);
   const day = newestDate(sets);
   const last = sets.filter((s) => s.date === day && !s.drop).at(-1);
@@ -166,8 +236,7 @@ function selectExercise(name) {
   setRir(null);
   setGoal(last?.goal);
   fillReps(goal ?? last?.reps ?? 8);
-  showMachineLink(name);
-  showOrganizeLink();
+  linkMachine();
   renderLiftHints();
 }
 
@@ -232,7 +301,7 @@ const LB_LOOK = { 25: ['#2f9a50', 64, 11], 10: ['#f4f0ec', 50, 9], 5: ['#3b3b40'
 const plateLook = (p) => (unit === 'lb' && LB_LOOK[p]) || PLATE_LOOK[p];
 
 function renderBarbell(weight) {
-  const show = BAR_LIFTS.has(currentEx) && weight >= 0;
+  const show = X.BAR_LIFTS.has(X.originOf(data, currentEx)) && weight >= 0;
   $('barbell').hidden = !show;
   if (!show) return;
   const { plates, rest, belowBar } = L.platesPerSide(weight, unit);
@@ -529,8 +598,7 @@ $('lift-ex').addEventListener('change', (e) => {
   if (choice !== NEW_EXERCISE && choice !== ORGANIZE) return selectExercise(choice);
   e.target.value = currentEx;
   if (choice === ORGANIZE) return openOrganize();
-  $('ex-name').value = $('ex-group').value = '';
-  $('ex-dialog').showModal();
+  openExercise(null);
 });
 $('ask-open').addEventListener('click', () => { renderAsk(); $('ask-dialog').showModal(); });
 $('ask-close').addEventListener('click', () => $('ask-dialog').close());
@@ -558,21 +626,10 @@ $('ask-ideas').addEventListener('click', (e) => {
 $('run-close').addEventListener('click', () => $('run-dialog').close());
 $('run-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.target.close(); });
 $('ex-cancel').addEventListener('click', () => $('ex-dialog').close());
-$('ex-form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const name = $('ex-name').value.trim();
-  if (!name) return;
-  const group = $('ex-group').value;
-  const exists = [...$('lift-ex').options].some((o) => o.value === name);
-  const change = (d) => {
-    if (!exists) d.customExercises.push(name);
-    if (group && !BUILT_IN.has(name)) setGroup(d, name, group);
-  };
-  if (exists && !group || commit(change)) {
-    $('ex-dialog').close();
-    selectExercise(name);
-  }
-});
+$('ex-form').addEventListener('submit', (e) => { e.preventDefault(); saveExercise(); });
+$('ex-name').addEventListener('input', () => { $('ex-error').textContent = ''; });
+$('ex-remove').addEventListener('click', removeEditing);
+$('ex-edit').addEventListener('click', () => openExercise(currentEx));
 
 $('lift-kg').addEventListener('input', renderLiftHints);
 for (const b of document.querySelectorAll('[data-unit]')) b.addEventListener('click', () => switchUnit(b.dataset.unit));
@@ -701,7 +758,7 @@ onExternalChange(() => { reload(); render(); });
 
 refreshDates();
 const loaded = reload();
-currentEx = data.sets.at(-1)?.ex ?? currentEx;
+currentEx = data.sets.filter((s) => X.groupOf(data, s.ex) !== X.HIDDEN).at(-1)?.ex ?? currentEx;
 initInfo({
   data: () => data, commit, toast, itemRow, readNumber,
   setDate(date) {
@@ -719,14 +776,16 @@ initCalendar({
 });
 initRunAi({ data: () => data, commit, toast });
 render();
-for (const g of GROUPS) $('ex-group').add(new Option(g, g));
+for (const g of X.GROUPS) $('ex-group').add(new Option(g, g));
 $('organize-open').addEventListener('click', openOrganize);
 initOrganize({
-  zones: () => ['', ...GROUPS].map((group) => ({ group, label: group || '還沒歸類', names: customNames().filter((n) => groupOf(n) === group) })),
-  move: (name, group) => commit((d) => setGroup(d, name, group)),
+  // 內建動作太多，拖曳畫面只列自訂的和已隱藏的；其他用「編輯這個動作」改
+  zones: () => ['', ...X.GROUPS, X.HIDDEN].map((group) => ({ group, label: group || '還沒歸類',
+    names: X.exerciseNames(data).filter((n) => X.groupOf(data, n) === group && (group === X.HIDDEN ? X.currentName(data, n) === n : !X.isBuiltIn(n))) })),
+  move: (name, group) => (group === X.HIDDEN ? dropExercise(name) : commit((d) => X.setGroup(d, name, group))),
 });
-initMachines({ onUse: selectExercise });
-selectExercise(currentEx);
+initMachines({ onUse: selectExercise, nameOf: (ex) => X.currentName(data, ex) });
+selectExercise(X.groupOf(data, currentEx) === X.HIDDEN ? firstVisible() ?? currentEx : currentEx);
 initRest();
 if (loaded) initCloud({ data: () => data, commit, toast });
 

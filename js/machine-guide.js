@@ -9,6 +9,7 @@ let linked = null; // 目前選的動作有沒有對應的器械
 let photo = null;
 let photoUrl = null;
 let useMachine = () => {};
+let nameOf = (ex) => ex; // 內建動作可能被改過名
 let stopMotion = () => {};
 
 const svg = (m, t, label) =>
@@ -93,12 +94,13 @@ function showGuide(m) {
     <h3>怎麼做</h3>${list('ol', m.steps)}
     <div class="care"><h3>注意</h3>${list('ul', [...m.care, ...GENERAL_CARE])}</div>
     <p class="soft works">每家機型不太一樣，以機器上貼的圖示為準；不確定就問現場教練。</p>
-    <button type="button" id="machine-use" class="go">用「${m.ex}」記錄</button>`;
+    <button type="button" id="machine-use" class="go"></button>`;
+  $('machine-use').textContent = `用「${nameOf(m.ex)}」記錄`;
   $('machine-pick').hidden = true;
   $('machine-guide').hidden = $('machine-back').hidden = false;
   $('machine-use').addEventListener('click', () => {
     $('machine-dialog').close();
-    useMachine(m.ex);
+    useMachine(nameOf(m.ex));
   });
   open();
   play(m);
@@ -144,14 +146,15 @@ async function copyQuestion() {
 }
 
 /** 選到有教學的動作時才出現連結，直接通往那一台 */
-export function showMachineLink(ex) {
+export function showMachineLink(ex, name = ex) {
   linked = machineFor(ex) ?? null;
   $('machine-open').hidden = !linked;
-  if (linked) $('machine-open').textContent = `看「${linked.ex}」怎麼用`;
+  if (linked) $('machine-open').textContent = `看「${name}」怎麼用`;
 }
 
-export function initMachines({ onUse }) {
+export function initMachines({ onUse, nameOf: current }) {
   useMachine = onUse;
+  nameOf = current;
   const shoot = () => $('machine-file').click();
   $('machine-camera').addEventListener('click', shoot);
   $('machine-shoot').addEventListener('click', shoot);

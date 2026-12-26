@@ -37,6 +37,7 @@
         <label>動作<select id="lift-ex"></select></label>
         <div class="field"><span id="lift-date-label">日期</span><button type="button" id="lift-date-open" class="date-open" data-cal="lift" data-for="lift-date" aria-labelledby="lift-date-label lift-date-open"></button><input id="lift-date" type="hidden"></div>
       </div>
+      <button type="button" id="ex-edit">編輯這個動作</button>
       <button type="button" id="machine-open" hidden></button>
       <button type="button" id="organize-open" hidden></button>
       <figure id="barbell" hidden><svg id="barbell-svg" viewBox="0 0 360 96" role="img"></svg><figcaption id="barbell-text"></figcaption></figure>
@@ -284,7 +285,10 @@
     <h2 id="ex-title">新增動作</h2>
     <label>動作名稱<input id="ex-name" maxlength="60" required></label>
     <label id="ex-group-box">分類<select id="ex-group"><option value="">先不分類</option></select></label>
-    <div class="row"><button type="button" id="ex-cancel" class="go quiet">取消</button><button class="go">新增</button></div>
+    <p id="ex-note" class="soft">改名後，以前的紀錄會跟著改。</p>
+    <p id="ex-error" role="alert"></p>
+    <div class="row"><button type="button" id="ex-cancel" class="go quiet">取消</button><button id="ex-save" class="go">新增</button></div>
+    <button type="button" id="ex-remove"></button>
   </form>
 </dialog>
 
@@ -318,8 +322,8 @@
 </dialog>
 
 <dialog id="organize-dialog" aria-labelledby="organize-title">
-  <h2 id="organize-title">整理自訂動作</h2>
-  <p class="soft">按住動作，拖到要放的分類。也可以點一下動作，再點分類。</p>
+  <h2 id="organize-title">整理動作</h2>
+  <p class="soft">按住動作，拖到要放的分類。也可以點一下動作，再點分類。內建的動作請在重訓頁選好後，按「編輯這個動作」。</p>
   <div id="organize-zones"></div>
   <p id="organize-status" class="soft" role="status"></p>
   <button type="button" id="organize-close" class="go">完成</button>

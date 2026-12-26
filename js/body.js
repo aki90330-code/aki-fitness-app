@@ -1,6 +1,6 @@
 // 個人資訊：體重、體脂與 InBody 數值（可附照片），以及推算 1RM。
 import * as L from './lib.js';
-import { BODYWEIGHT } from './exercises.js';
+import { bodyweightNames } from './exercises.js';
 import { deletePhoto, getPhoto, prunePhotos, savePhoto, shrink } from './photo.js';
 import { newId } from './store.js';
 
@@ -187,7 +187,7 @@ function renderCalculator() {
 
 function renderBest() {
   const first = L.addDays(L.localDate(), -RECENT_WEEKS * 7);
-  best = L.bestLifts(app.data().sets.filter((s) => s.date >= first), BODYWEIGHT);
+  best = L.bestLifts(app.data().sets.filter((s) => s.date >= first), bodyweightNames(app.data()));
   $('rm-list').innerHTML = best.map(({ max, set }, i) => {
     const unit = set.unit ?? 'kg';
     return `<div class="item"><button class="open" data-rm="${i}"><b>${L.escapeHtml(set.ex)}　約 ${about(max, unit)} ${unit}</b>` +

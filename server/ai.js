@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 import * as L from '../js/lib.js';
-import { BODYWEIGHT } from '../js/exercises.js';
+import { bodyweightNames } from '../js/exercises.js';
 
 const taipei = (ms, options) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei', ...options }).format(ms);
 const today = () => taipei(Date.now(), { dateStyle: 'short' });
@@ -21,7 +21,7 @@ function overview({ data, synced }, body) {
     const runs = data.runs.filter(inWeek);
     return `- ${n ? '' : '本週（還沒過完）'}${from} 到 ${to}：重訓 ${new Set(sets.map((s) => s.date)).size} 天、${sets.length} 組；跑步 ${runs.length} 次、${L.formatKm(runs.reduce((sum, r) => sum + r.km, 0))} km`;
   });
-  const best = L.bestLifts(data.sets, BODYWEIGHT).slice(0, 12).map(({ max, set }) => `- ${set.ex}：${Math.round(L.fromKg(max, set.unit ?? 'kg'))} ${set.unit ?? 'kg'}（${set.date}，${L.formatSet(set)}）`);
+  const best = L.bestLifts(data.sets, bodyweightNames(data)).slice(0, 12).map(({ max, set }) => `- ${set.ex}：${Math.round(L.fromKg(max, set.unit ?? 'kg'))} ${set.unit ?? 'kg'}（${set.date}，${L.formatSet(set)}）`);
   const weight = L.weightHistory(data.weights)[0];
   return [
     `今天是 ${L.formatDate(now)}。手機最後一次同步：${synced ? taipei(synced, { dateStyle: 'short', timeStyle: 'short' }) : '還沒同步過'}（台北時間），之後的紀錄這裡看不到。`,
