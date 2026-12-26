@@ -38,6 +38,7 @@
         <label>日期<input id="lift-date" type="date" required></label>
       </div>
       <button type="button" id="machine-open" hidden></button>
+      <button type="button" id="organize-open" hidden></button>
       <figure id="barbell" hidden><svg id="barbell-svg" viewBox="0 0 360 96" role="img"></svg><figcaption id="barbell-text"></figcaption></figure>
       <div class="dials">
         <div class="dial">
@@ -173,6 +174,7 @@
   <form id="ex-form" autocomplete="off">
     <h2 id="ex-title">新增動作</h2>
     <label>動作名稱<input id="ex-name" maxlength="60" required></label>
+    <label id="ex-group-box">分類<select id="ex-group"><option value="">先不分類</option></select></label>
     <div class="row"><button type="button" id="ex-cancel" class="go quiet">取消</button><button class="go">新增</button></div>
   </form>
 </dialog>
@@ -186,6 +188,14 @@
     <div id="run-extra"></div>
     <button id="run-close" class="go quiet">關閉</button>
   </div>
+</dialog>
+
+<dialog id="organize-dialog" aria-labelledby="organize-title">
+  <h2 id="organize-title">整理自訂動作</h2>
+  <p class="soft">按住動作，拖到要放的分類。也可以點一下動作，再點分類。</p>
+  <div id="organize-zones"></div>
+  <p id="organize-status" class="soft" role="status"></p>
+  <button type="button" id="organize-close" class="go">完成</button>
 </dialog>
 
 <dialog id="machine-dialog" aria-labelledby="machine-title">

@@ -240,3 +240,12 @@ test('器械教學：內容完整、都能記錄、動畫每一格都畫得出�
   assert.equal(motionAt(CYCLE + 1400).phase, 'hold');
   assert.equal(motionAt(CYCLE - 1).phase, 'rest');
 });
+
+test('自訂動作的分類：備份、合併、舊資料', () => {
+  const at = (customGroups) => L.parseBackup(JSON.stringify({ ...L.emptyData(), customExercises: ['酒杯深蹲'], customGroups }));
+  assert.deepEqual(at({ 酒杯深蹲: '腿' }).customGroups, { 酒杯深蹲: '腿' });
+  assert.deepEqual(at(undefined).customGroups, {}); // 舊資料沒有這一欄
+  assert.deepEqual(at({ 酒杯深蹲: 3 }).customGroups, {});
+  const merged = L.mergeBackup(at({ 酒杯深蹲: '腿' }), at({ 酒杯深蹲: '胸', 壺鈴擺盪: '背' })).data;
+  assert.deepEqual(merged.customGroups, { 酒杯深蹲: '腿', 壺鈴擺盪: '背' }); // 以手機上的為準
+});

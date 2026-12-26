@@ -1,12 +1,14 @@
 import * as L from './lib.js';
 import { EXERCISES, BAR_LIFTS } from './exercises.js';
 import { initMachines, showMachineLink } from './machine-guide.js';
+import { initOrganize, openOrganize } from './organize.js';
 import { initRest, startRest, stopRest } from './rest.js';
 import { load, update, onExternalChange, newId } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const NEW_EXERCISE = '__new__';
+const ORGANIZE = '__organize__';
 const TABS = { lift: '重訓', run: '跑步', weight: '體重', log: '歷史', backup: '備份' };
 const PAGE = 60;
 
@@ -65,15 +67,35 @@ const readNumber = (id) => {
   return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
 };
 
+const BUILT_IN = new Set(EXERCISES.flatMap((g) => g.items.map((i) => i.name)));
+const GROUPS = EXERCISES.map((g) => g.group);
+const customNames = () => [...new Set([...data.customExercises, ...data.sets.map((s) => s.ex)])].filter((n) => !BUILT_IN.has(n));
+/** 自訂動作的分類；還沒歸類是空字串 */
+const groupOf = (name) => {
+  const group = Object.hasOwn(data.customGroups, name) ? data.customGroups[name] : '';
+  return GROUPS.includes(group) ? group : '';
+};
+const setGroup = (d, name, group) => { d.customGroups = Object.fromEntries([...Object.entries(d.customGroups), [name, group]]); };
+
 function renderExercises(selected) {
-  const known = new Set(EXERCISES.flatMap((g) => g.items.map((i) => i.name)));
-  const custom = [...new Set([...data.customExercises, ...data.sets.map((s) => s.ex)])].filter((n) => !known.has(n));
+  const custom = customNames();
   const option = (n) => `<option value="${esc(n)}">${esc(n)}</option>`;
+  const mine = (group) => custom.filter((n) => groupOf(n) === group).map(option).join('');
+  const loose = mine('');
   $('lift-ex').innerHTML =
-    (custom.length ? `<optgroup label="自訂">${custom.map(option).join('')}</optgroup>` : '') +
-    EXERCISES.map((g) => `<optgroup label="${g.group}">${g.items.map((i) => option(i.name)).join('')}</optgroup>`).join('') +
-    `<option value="${NEW_EXERCISE}">＋ 新增動作…</option>`;
+    (loose ? `<optgroup label="自訂">${loose}</optgroup>` : '') +
+    EXERCISES.map((g) => `<optgroup label="${g.group}">${mine(g.group)}${g.items.map((i) => option(i.name)).join('')}</optgroup>`).join('') +
+    `<optgroup label="管理"><option value="${NEW_EXERCISE}">＋ 新增動作…</option>${
+      custom.length ? `<option value="${ORGANIZE}">整理自訂動作…</option>` : ''}</optgroup>`;
   $('lift-ex').value = selected;
+  showOrganizeLink();
+}
+
+/** 目前的動作是還沒歸類的自訂動作時，直接給入口 */
+function showOrganizeLink() {
+  const show = !BUILT_IN.has(currentEx) && groupOf(currentEx) === '';
+  $('organize-open').hidden = !show;
+  if (show) $('organize-open').textContent = `把「${currentEx}」歸到分類`;
 }
 
 let currentEx = '槓鈴深蹲';
@@ -140,6 +162,7 @@ function selectExercise(name) {
   setGoal(last?.goal);
   fillReps(goal ?? last?.reps ?? 8);
   showMachineLink(name);
+  showOrganizeLink();
   renderLiftHints();
 }
 
@@ -506,9 +529,11 @@ document.addEventListener('click', (e) => {
 });
 
 $('lift-ex').addEventListener('change', (e) => {
-  if (e.target.value !== NEW_EXERCISE) return selectExercise(e.target.value);
+  const choice = e.target.value;
+  if (choice !== NEW_EXERCISE && choice !== ORGANIZE) return selectExercise(choice);
   e.target.value = currentEx;
-  $('ex-name').value = '';
+  if (choice === ORGANIZE) return openOrganize();
+  $('ex-name').value = $('ex-group').value = '';
   $('ex-dialog').showModal();
 });
 $('ask-open').addEventListener('click', () => { renderAsk(); $('ask-dialog').showModal(); });
@@ -541,8 +566,13 @@ $('ex-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('ex-name').value.trim();
   if (!name) return;
+  const group = $('ex-group').value;
   const exists = [...$('lift-ex').options].some((o) => o.value === name);
-  if (exists || commit((d) => { d.customExercises.push(name); })) {
+  const change = (d) => {
+    if (!exists) d.customExercises.push(name);
+    if (group && !BUILT_IN.has(name)) setGroup(d, name, group);
+  };
+  if (exists && !group || commit(change)) {
     $('ex-dialog').close();
     selectExercise(name);
   }
@@ -698,6 +728,12 @@ refreshDates();
 reload();
 currentEx = data.sets.at(-1)?.ex ?? currentEx;
 render();
+for (const g of GROUPS) $('ex-group').add(new Option(g, g));
+$('organize-open').addEventListener('click', openOrganize);
+initOrganize({
+  zones: () => ['', ...GROUPS].map((group) => ({ group, label: group || '還沒歸類', names: customNames().filter((n) => groupOf(n) === group) })),
+  move: (name, group) => commit((d) => setGroup(d, name, group)),
+});
 initMachines({ onUse: selectExercise });
 selectExercise(currentEx);
 initRest();

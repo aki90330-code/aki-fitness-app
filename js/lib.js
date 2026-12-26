@@ -334,7 +334,7 @@ export function platesPerSide(weight, unit = 'kg') {
   return { plates, rest: Math.round(rest * 1000) / 1000, belowBar: false };
 }
 
-export const emptyData = () => ({ version: 1, sets: [], runs: [], weights: [], customExercises: [], lastBackup: null });
+export const emptyData = () => ({ version: 1, sets: [], runs: [], weights: [], customExercises: [], customGroups: {}, lastBackup: null });
 
 const isNum = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
 const isText = (s, max) => typeof s === 'string' && s.length <= max;
@@ -384,6 +384,7 @@ export function parseBackup(text) {
   return {
     ...emptyData(), sets: data.sets, runs: data.runs, weights,
     customExercises: custom.filter((n) => isText(n, 60) && n),
+    customGroups: Object.fromEntries(Object.entries(data.customGroups ?? {}).filter(([n, g]) => isText(n, 60) && isText(g, 20))),
     lastBackup: isText(data.lastBackup, 30) ? data.lastBackup : null,
   };
 }
@@ -403,6 +404,7 @@ export function mergeBackup(current, backup) {
       runs: merged.runs,
       weights: [...current.weights, ...newWeights],
       customExercises: [...new Set([...current.customExercises, ...backup.customExercises])],
+      customGroups: { ...backup.customGroups, ...current.customGroups },
     },
     sets: newSets.length,
     runs: merged.added,
