@@ -358,3 +358,42 @@ export function mergeBackup(current, backup) {
     weights: newWeights.length,
   };
 }
+
+export const DEFAULT_QUESTION = '請看看我最近的訓練，給我下週的安排建議。';
+
+const dayLabel = (ymd) => `${ymd}（${'日一二三四五六'[asDate(ymd).getDay()]}）`;
+
+/** 組出要貼給 Claude 的文字；weeks 為 0 代表全部。不含跑步標題，因為 Garmin 會把地名放進去 */
+export function buildPrompt(data, { today, question, weeks, lifts, runs, weights }) {
+  const first = asDate(today);
+  first.setDate(first.getDate() - weeks * 7 + 1);
+  const from = weeks ? localDate(first) : '';
+  const recent = (list) => list.filter((x) => x.date >= from && x.date <= today)
+    .sort((a, b) => ((a.start ?? a.date) < (b.start ?? b.date) ? -1 : (a.start ?? a.date) > (b.start ?? b.date) ? 1 : 0));
+  const section = (title, lines) => `## ${title}\n${lines.length ? lines.join('\n') : '這段期間沒有紀錄'}`;
+  const parts = [
+    `以下是我的運動紀錄，今天是 ${dayLabel(today)}。請根據紀錄用繁體中文回答最後的問題，資料不夠判斷時請直接問我。`,
+    `範圍：${weeks ? `${from} 到 ${today}` : '全部紀錄'}`,
+  ];
+
+  if (lifts) {
+    const days = new Map();
+    for (const s of recent(data.sets)) {
+      if (!days.has(s.date)) days.set(s.date, new Map());
+      const day = days.get(s.date);
+      day.set(s.ex, [...(day.get(s.ex) ?? []), `${s.kg > 0 ? `${s.kg}kg` : '自體重'}×${s.reps}`]);
+    }
+    parts.push(section('重訓（重量×次數，每項是一組）', [...days].map(([date, day]) =>
+      `- ${dayLabel(date)}：${[...day].map(([ex, sets]) => `${ex} ${sets.join('、')}`).join('；')}`)));
+  }
+  if (runs) {
+    parts.push(section('跑步', recent(data.runs).map((r) => `- ${dayLabel(r.date)}：` + [
+      `${formatKm(r.km)} km`, formatDuration(r.sec), `配速 ${formatPace(r.sec, r.km)}`,
+      r.hr ? `平均心率 ${r.hr}` : '',
+      r.laps?.length > 1 ? `每圈配速 ${r.laps.map((l) => formatPace(l.sec, l.km)).join('、')}` : '',
+    ].filter(Boolean).join('，'))));
+  }
+  if (weights) parts.push(section('體重', recent(data.weights).map((w) => `- ${dayLabel(w.date)}：${w.kg} kg`)));
+  parts.push(`## 我的問題\n${question.trim() || DEFAULT_QUESTION}`);
+  return parts.join('\n\n');
+}

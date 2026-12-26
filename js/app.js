@@ -311,6 +311,35 @@ async function restoreBackup(file) {
   }
 }
 
+// ── 問 Claude ─────────────────────────────
+
+/** 只組文字，不連線：由使用者自己複製、貼到 Claude */
+function renderAsk() {
+  $('ask-text').value = L.buildPrompt(data, {
+    today: L.localDate(),
+    question: $('ask-question').value,
+    weeks: Number($('ask-weeks').value),
+    lifts: $('ask-lifts').checked,
+    runs: $('ask-runs').checked,
+    weights: $('ask-weights').checked,
+  });
+  $('ask-done').hidden = true;
+}
+
+async function copyAsk() {
+  try {
+    await navigator.clipboard.writeText($('ask-text').value);
+    $('ask-result').textContent = '已複製。打開 Claude 後，長按輸入框選「貼上」再送出。';
+  } catch {
+    $('ask-preview').open = true;
+    $('ask-text').focus();
+    $('ask-text').select();
+    $('ask-result').textContent = '沒辦法自動複製。上面的文字已經選好，請按「拷貝」，再到 Claude 貼上。';
+  }
+  $('ask-done').hidden = false;
+  $('ask-done').scrollIntoView({ block: 'nearest' });
+}
+
 // ── 畫面切換與事件 ─────────────────────────────
 
 function render() {
@@ -363,6 +392,17 @@ $('lift-ex').addEventListener('change', (e) => {
   e.target.value = currentEx;
   $('ex-name').value = '';
   $('ex-dialog').showModal();
+});
+$('ask-open').addEventListener('click', () => { renderAsk(); $('ask-dialog').showModal(); });
+$('ask-close').addEventListener('click', () => $('ask-dialog').close());
+$('ask-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.target.close(); });
+$('ask-form').addEventListener('input', renderAsk);
+$('ask-form').addEventListener('submit', (e) => { e.preventDefault(); copyAsk(); });
+$('ask-ideas').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  $('ask-question').value = b.textContent;
+  renderAsk();
 });
 $('run-close').addEventListener('click', () => $('run-dialog').close());
 $('run-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.target.close(); });

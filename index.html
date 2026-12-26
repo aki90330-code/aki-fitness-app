@@ -21,6 +21,7 @@
   </svg>
   <h1 id="heading">重訓</h1>
   <p id="week"></p>
+  <button id="ask-open">問 Claude</button>
 </header>
 
 <main>
@@ -144,6 +145,30 @@
     <div id="run-extra"></div>
     <button id="run-close" class="go quiet">關閉</button>
   </div>
+</dialog>
+
+<dialog id="ask-dialog" aria-labelledby="ask-title">
+  <form id="ask-form" class="sheet" autocomplete="off">
+    <h2 id="ask-title">問 Claude</h2>
+    <p class="soft">選好要帶的紀錄，複製後到 Claude 貼上。這裡不會自動送出任何資料。</p>
+    <label>你的問題<textarea id="ask-question" rows="3" maxlength="2000" placeholder="不填就請 Claude 安排下週的訓練"></textarea></label>
+    <div id="ask-ideas">
+      <button type="button">幫我排明天的重訓，避開最近剛練過的部位</button>
+      <button type="button">我這週的跑量會不會加太快？</button>
+      <button type="button">我哪個動作進步停滯了？該怎麼調整？</button>
+    </div>
+    <fieldset id="ask-include"><legend>要帶的紀錄</legend>
+      <label><input id="ask-lifts" type="checkbox" checked>重訓</label>
+      <label><input id="ask-runs" type="checkbox" checked>跑步</label>
+      <label><input id="ask-weights" type="checkbox">體重</label>
+    </fieldset>
+    <label>期間<select id="ask-weeks"><option value="4">最近 4 週</option><option value="12">最近 12 週</option><option value="0">全部</option></select></label>
+    <details id="ask-preview"><summary>看會複製的內容</summary><textarea id="ask-text" rows="10" readonly aria-label="會複製的內容"></textarea></details>
+    <button class="go">複製</button>
+    <div id="ask-done" role="status" hidden><p id="ask-result"></p>
+      <a class="go" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">打開 Claude</a></div>
+    <button type="button" id="ask-close" class="go quiet">關閉</button>
+  </form>
 </dialog>
 
 <noscript>這個網頁需要開啟 JavaScript。</noscript>

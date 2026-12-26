@@ -118,3 +118,27 @@ test('體重：週日、差距、舊備份、合併', () => {
   assert.equal(merged.data.weights.find((w) => w.date === '2026-12-20').kg, 71);
   assert.throws(() => L.parseBackup(JSON.stringify({ ...L.emptyData(), weights: [{ id: 'x', date: '2026-12-20' }] })), /損壞/);
 });
+
+test('給 Claude 的文字：期間、勾選、不含標題', () => {
+  const data = {
+    ...L.emptyData(),
+    sets: [
+      { id: '1', date: '2026-12-26', ex: '深蹲', kg: 100, reps: 5 }, { id: '2', date: '2026-12-26', ex: '深蹲', kg: 100, reps: 4 },
+      { id: '3', date: '2026-12-26', ex: '引體向上', kg: 0, reps: 8 }, { id: '4', date: '2026-11-28', ex: '太舊', kg: 1, reps: 1 },
+      { id: '5', date: '2026-11-29', ex: '剛好', kg: 1, reps: 1 },
+    ],
+    runs: [{ id: 'r', date: '2026-12-24', km: 2, sec: 600, hr: 150, title: '某地 跑步', laps: [{ km: 1, sec: 310 }, { km: 1, sec: 290 }] }],
+    weights: [{ id: 'w', date: '2026-12-20', kg: 70.5 }],
+  };
+  const base = { today: '2026-12-26', question: ' 怎麼排？ ', weeks: 4, lifts: true, runs: true, weights: false };
+  const text = L.buildPrompt(data, base);
+  assert.match(text, /2026-12-26（六）：深蹲 100kg×5、100kg×4；引體向上 自體重×8/);
+  assert.match(text, /2 km，10:00，配速 5:00\/km，平均心率 150，每圈配速 5:10\/km、4:50\/km/);
+  assert.match(text, /剛好/);
+  assert.doesNotMatch(text, /太舊|某地|體重\n|70\.5/);
+  assert.ok(text.endsWith('## 我的問題\n怎麼排？'));
+  const full = L.buildPrompt(data, { ...base, weeks: 0, weights: true, question: '' });
+  assert.match(full, /太舊[\s\S]*70\.5 kg/);
+  assert.ok(full.endsWith(L.DEFAULT_QUESTION));
+  assert.match(L.buildPrompt(L.emptyData(), base), /這段期間沒有紀錄/);
+});
