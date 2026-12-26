@@ -31,11 +31,18 @@ iPhone 請先「加入主畫面」，再從主畫面打開開始記錄，因為 
 不登入也能用整個 app。架好雲端後，每個人可以用自己的帳號同步紀錄，並讓自己的 AI 透過 MCP 讀取（只能讀）。
 伺服器是一個檔案加上 SQLite，需要 Node 22 以上（建議 24），前面要有負責 HTTPS 的反向代理。
 
-1. `npm install && npm run build`，把 `dist/server.mjs` 放到主機的 `~/app`，Node 放到 `~/node`
-2. 建立 `~/app/.env`（權限 600），內容見下方
-3. 把 `server/aki-fitness.service` 放到 `~/.config/systemd/user/`，再執行 `systemctl --user enable --now aki-fitness`
-4. 把雲端網址填進 `js/config.js`
-5. **自己先建立帳號**：第一個註冊的人是管理的人，可以重設密碼、移除朋友。之後再把邀請碼給朋友
+用要執行它的帳號跑下面這行（不需要 sudo），會裝好 Node 與程式、產生邀請碼並啟動。之後要更新，重跑同一行即可，資料與設定都會保留。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/aki90330-code/aki-fitness-app/main/server/install.sh | bash -s -- https://雲端網址
+```
+
+接著：
+
+1. 把雲端網址填進 `js/config.js`
+2. **自己先建立帳號**：第一個註冊的人是管理的人，可以重設密碼、移除朋友。之後再把邀請碼給朋友
+
+設定存在 `~/app/.env`（權限 600）：
 
 ```
 PUBLIC_URL=https://雲端網址
@@ -72,5 +79,6 @@ PORT=8120
 | `js/cloud.js` | 帳號、雲端同步與外接 AI 的畫面 |
 | `js/config.js` | 雲端網址 |
 | `js/sync.js` | 同步的資料格式，手機和伺服器共用 |
+| `server/install.sh` | 在主機上安裝或更新 |
 | `server/` | 雲端：帳號、同步、給 AI 的工具（Node、SQLite） |
 | `sw.js` | 離線使用 |
