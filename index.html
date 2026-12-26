@@ -156,7 +156,7 @@
       </div>
       <div class="pair">
         <label>體重 kg<input id="weight-kg" inputmode="decimal" maxlength="6" required></label>
-        <label>日期<input id="weight-date" type="date" required></label>
+        <div class="field"><span id="weight-date-label">日期</span><button type="button" id="weight-date-open" aria-labelledby="weight-date-label weight-date-open"></button><input id="weight-date" type="hidden"></div>
       </div>
       <div class="pair">
         <label>體脂率 %<input id="body-fat" inputmode="decimal" maxlength="5" placeholder="可不填"></label>
@@ -170,7 +170,7 @@
       </details>
       <button id="body-save" class="go">記錄</button>
     </form>
-    <h3 class="part">量測紀錄</h3>
+    <div class="part head"><h3>量測紀錄</h3><button type="button" id="cal-open" class="link">看日曆</button></div>
     <div id="weight-list"></div>
 
     <h2 id="rm-title" class="part">推算 1RM</h2>
@@ -254,6 +254,17 @@
     <div id="run-extra"></div>
     <button id="run-close" class="go quiet">關閉</button>
   </div>
+</dialog>
+
+<dialog id="cal-dialog" aria-labelledby="cal-title">
+  <div class="head"><h2 id="cal-title" aria-live="polite"></h2>
+    <div><button type="button" id="cal-prev" aria-label="上個月">‹</button><button type="button" id="cal-next" aria-label="下個月">›</button></div></div>
+  <div id="cal-week" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+  <div id="cal-days"></div>
+  <p id="cal-key"><i></i>有量體重的日子</p>
+  <div id="cal-info" aria-live="polite"><span id="cal-day"></span><b id="cal-weight"></b><small id="cal-more"></small></div>
+  <button type="button" id="cal-use" class="go"></button>
+  <button type="button" id="cal-close" class="go quiet">關閉</button>
 </dialog>
 
 <dialog id="photo-dialog" aria-labelledby="photo-title">

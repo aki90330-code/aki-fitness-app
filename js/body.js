@@ -1,6 +1,7 @@
 // 個人資訊：體重、體脂與 InBody 數值（可附照片），以及推算 1RM。
 import * as L from './lib.js';
 import { BODYWEIGHT } from './exercises.js';
+import { initCalendar } from './calendar.js';
 import { deletePhoto, getPhoto, prunePhotos, savePhoto, shrink } from './photo.js';
 import { newId } from './store.js';
 
@@ -16,7 +17,6 @@ let best = [];
 
 // ── 體重與體脂 ─────────────────────────────
 
-const changeText = (n) => (n === 0 ? '和上次一樣' : `比上次${n > 0 ? '增加' : '減少'} ${Math.abs(n)} kg`);
 const fatChange = (n) => (n === null ? '' : n === 0 ? '體脂和上次一樣' : `體脂${n > 0 ? '增加' : '減少'} ${Math.abs(n)}%`);
 
 function renderBody() {
@@ -29,7 +29,7 @@ function renderBody() {
     : doneToday ? '今天已經量過了，再記錄一次會更新今天的數字。'
       : `每週日量一次，下次：${L.formatDate(L.nextSunday(today))}`;
   $('weight-list').innerHTML = history.map((w) => app.itemRow('weights', w, L.formatBody(w),
-    [L.formatDate(w.date), w.change === null ? '' : changeText(w.change), fatChange(w.fatChange), L.formatInBody(w)]
+    [L.formatDate(w.date), L.changeText(w.change), fatChange(w.fatChange), L.formatInBody(w)]
       .filter(Boolean).join('・'), w.photo ? 'photo' : '')).join('') ||
     '<p class="empty">還沒有紀錄。每週日量一次，這裡會列出和上次的差距。</p>';
 }
@@ -215,6 +215,7 @@ export function renderInfo() {
 
 export async function initInfo(from, loaded) {
   app = from;
+  initCalendar(app);
   $('weight-form').addEventListener('submit', saveBody);
   $('body-file').addEventListener('change', takePhoto);
   for (const id of ['body-shoot', 'body-again']) $(id).addEventListener('click', () => $('body-file').click());

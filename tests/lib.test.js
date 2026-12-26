@@ -340,3 +340,11 @@ test('AI 讀的跑步：檔案的數字優先，不多記一筆', () => {
   assert.deepEqual(L.parseBackup(file(want)).runs, [want]);
   assert.throws(() => L.parseBackup(file({ ...ai, ai: [1] })), /損壞/);
 });
+
+test('體重日曆的格子', () => {
+  const dec = L.monthDays('2026-12'); // 12/1 是星期二
+  assert.deepEqual([dec.indexOf('2026-12-01'), dec.length, dec.at(-1)], [2, 33, '2026-12-31']);
+  assert.equal(L.monthDays('2026-02').length, 28); // 剛好從星期日開始
+  assert.equal(L.monthDays('2028-02').at(-1), '2028-02-29');
+  assert.deepEqual([null, 0, 0.5, -8.5].map(L.changeText), ['', '和上次一樣', '比上次增加 0.5 kg', '比上次減少 8.5 kg']);
+});

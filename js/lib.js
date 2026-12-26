@@ -406,6 +406,17 @@ export const BODY_FIELDS = [
 const validWeight = (w) => w && isText(w.id, 64) && isDate(w.date) && isNum(w.kg, 1, 1000) &&
   BODY_FIELDS.every((f) => w[f.key] == null || isNum(w[f.key], f.min, f.max)) && (w.photo == null || isText(w.photo, 64));
 
+/** n 是和上次的差距；第一筆沒有上次，回傳空字串 */
+export const changeText = (n) => (n === null ? '' : n === 0 ? '和上次一樣' : `比上次${n > 0 ? '增加' : '減少'} ${Math.abs(n)} kg`);
+
+/** 月曆的格子，從星期日開始；1 號之前用 null 補滿。month 是 YYYY-MM */
+export function monthDays(month) {
+  const [year, m] = month.split('-').map(Number);
+  const count = new Date(year, m, 0).getDate();
+  return [...Array(new Date(year, m - 1, 1).getDay()).fill(null),
+    ...Array.from({ length: count }, (_, i) => `${month}-${pad(i + 1)}`)];
+}
+
 export const formatBody = (w) => `${w.kg} kg${w.fat == null ? '' : `，體脂 ${w.fat}%`}`;
 export const formatInBody = (w) => [
   w.muscle == null ? '' : `骨骼肌 ${w.muscle} kg`,

@@ -3,6 +3,7 @@ import { EXERCISES, BAR_LIFTS } from './exercises.js';
 import { initMachines, showMachineLink } from './machine-guide.js';
 import { initOrganize, openOrganize } from './organize.js';
 import { initInfo, renderInfo } from './body.js';
+import { showWeightDate } from './calendar.js';
 import { initRunAi } from './run-ai.js';
 import { initRest, startRest, stopRest } from './rest.js';
 import { load, update, onExternalChange, newId } from './store.js';
@@ -493,6 +494,7 @@ function showTab(tab) {
 /** 沒手動改過日期就跟著今天走，app 開過午夜也不會記錯天 */
 function refreshDates() {
   for (const id of Object.keys(dateEdited)) if (!dateEdited[id]) $(id).value = L.localDate();
+  showWeightDate();
 }
 
 document.querySelector('nav').addEventListener('click', (e) => {
@@ -665,10 +667,6 @@ $('run-form').addEventListener('submit', (e) => {
   toast(`已記錄 ${L.formatKm(km)} km`, () => remove('runs', run.id));
 });
 
-$('weight-date').addEventListener('change', (e) => {
-  dateEdited['weight-date'] = e.target.value !== '' && e.target.value !== L.localDate();
-  refreshDates();
-});
 $('run-files').addEventListener('change', async (e) => {
   const files = [...e.target.files];
   e.target.value = '';
