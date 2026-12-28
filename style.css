@@ -107,6 +107,7 @@ header{min-height:calc(123px + env(safe-area-inset-top,0px))}
 #week{max-width:calc(100% - 126px)}
 #week span{display:inline-block}
 textarea{resize:vertical;line-height:1.5}
+#ex-text{resize:none;field-sizing:content}
 #ask-text{font-size:14px;margin-bottom:12px}
 #ask-ideas{display:grid;gap:8px;margin:10px 0 16px}
 #ask-ideas button{min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--link);font-size:15px;font-weight:600;text-align:left}

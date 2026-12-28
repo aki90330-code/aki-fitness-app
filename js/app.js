@@ -105,7 +105,7 @@ function openExercise(name) {
   editingEx = name;
   $('ex-title').textContent = name === null ? '新增動作' : '編輯動作';
   $('ex-save').textContent = name === null ? '新增' : '儲存';
-  $('ex-name').value = name ?? '';
+  $('ex-text').value = name ?? '';
   const group = name === null ? '' : X.groupOf(data, name);
   $('ex-group').value = group === X.HIDDEN ? X.homeGroup(name) : group;
   $('ex-error').textContent = '';
@@ -115,7 +115,7 @@ function openExercise(name) {
 }
 
 function saveExercise() {
-  const name = $('ex-name').value.trim();
+  const name = $('ex-text').value.replace(/\s+/g, ' ').trim();
   const group = $('ex-group').value;
   if (!name) return;
   if (editingEx !== null) {
@@ -627,7 +627,13 @@ $('run-close').addEventListener('click', () => $('run-dialog').close());
 $('run-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.target.close(); });
 $('ex-cancel').addEventListener('click', () => $('ex-dialog').close());
 $('ex-form').addEventListener('submit', (e) => { e.preventDefault(); saveExercise(); });
-$('ex-name').addEventListener('input', () => { $('ex-error').textContent = ''; });
+// 用 textarea 且不叫 name：iPhone 會把單行的名稱欄當成聯絡人，用「自動填寫聯絡人」蓋掉注音的選字列
+$('ex-text').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; // 選字中的 Enter 不是送出
+  e.preventDefault();
+  saveExercise();
+});
+$('ex-text').addEventListener('input', () => { $('ex-error').textContent = ''; });
 $('ex-remove').addEventListener('click', removeEditing);
 $('ex-edit').addEventListener('click', () => openExercise(currentEx));
 
