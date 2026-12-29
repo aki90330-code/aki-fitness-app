@@ -244,3 +244,12 @@ nav button{position:relative;padding:0;font-size:15px;white-space:nowrap}
 #cloud li{margin:8px 0}
 #ai-url{overflow-wrap:anywhere;font-weight:600;user-select:all;-webkit-user-select:all}
 #cloud-privacy{margin:12px 0 0}
+#plan{padding-bottom:14px}
+#plan h2{margin-top:18px}
+#plan .head{align-items:baseline}
+#plan-note{white-space:pre-line;margin:0 0 6px;overflow-wrap:anywhere}
+#plan-now[hidden]+details{margin-top:0;border-top:0}
+#plan-next{margin-top:0}
+#plan-days ul{margin:0 0 8px;padding-left:1.2em;overflow-wrap:anywhere}
+.item .open[data-plan]::after{content:"帶入"}
+.item .open.finished::after{content:"✓ 做完了";color:var(--soft)}

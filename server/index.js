@@ -1,4 +1,4 @@
-// 雲端：每個人用自己的帳號同步紀錄，並讓自己的 AI 用 MCP 讀。要有邀請碼才能註冊。
+// 雲端：每個人用自己的帳號同步紀錄，並讓自己的 AI 用 MCP 讀紀錄、寫菜單。要有邀請碼才能註冊。
 import { AuthorizationError, OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { sha256 } from './accounts.js';
 import { handleAi } from './ai.js';
@@ -48,10 +48,11 @@ async function authorize(request, env) {
   if (!approved) return expired();
   const details = await oauth.describeConsent(approved.request);
   const body = form.get('body') === '1';
+  const plan = form.get('plan') === '1';
   const { redirectTo } = await oauth.completeAuthorization({
     request: approved.request, userId: user.id, scope: SCOPES,
-    metadata: { name: details.clientName.slice(0, 60), body },
-    props: { body, user: user.id, version: user.version },
+    metadata: { name: details.clientName.slice(0, 60), body, plan },
+    props: { body, plan, user: user.id, version: user.version },
   });
   approved.headers.set('Location', redirectTo);
   return new Response(null, { status: 302, headers: approved.headers });
@@ -127,7 +128,7 @@ async function api(request, env, path) {
     case 'ais': {
       const grants = await grantsOf(env, user.id);
       return json({
-        ais: grants.map((g) => ({ id: g.id, name: g.metadata?.name ?? 'AI', body: Boolean(g.metadata?.body), createdAt: g.createdAt * 1000 }))
+        ais: grants.map((g) => ({ id: g.id, name: g.metadata?.name ?? 'AI', body: Boolean(g.metadata?.body), plan: Boolean(g.metadata?.plan), createdAt: g.createdAt * 1000 }))
           .sort((a, b) => b.createdAt - a.createdAt),
       });
     }
@@ -198,12 +199,12 @@ const defaultHandler = {
 
 const aiHandler = {
   async fetch(request, env, ctx) {
-    const { user, version, body } = ctx.props ?? {};
+    const { user, version, body, plan } = ctx.props ?? {};
     if (!isReady(env) || !user || !(env.store.accounts.isCurrent(user, version))) {
       return new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } });
     }
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } }); // 不提供長連線
-    return handleAi(request, env.store.records(user), { body: body === true });
+    return handleAi(request, env.store.records(user), { body: body === true, plan: plan === true });
   },
 };
 

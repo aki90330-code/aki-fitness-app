@@ -18,10 +18,11 @@ export const html = (title, body, { status = 200, headers = new Headers() } = {}
 
 export const consentPage = (details, handle, headers) => html('讓 AI 讀你的健身紀錄？', `
 <p>要求連接的是 <b>${esc(details.clientName)}</b>，同意後會連到 <b>${esc(details.redirectHost)}</b>。</p>
-<p>用健身 app 的帳號登入。同意後，它可以<strong>看</strong>你的重訓和跑步紀錄，不能修改或刪除。如果不是你自己剛剛按了連接，請按「不同意」。</p>
+<p>用健身 app 的帳號登入。同意後，它可以<strong>看</strong>你的重訓、跑步紀錄和菜單，<strong>不能修改或刪除你練過的紀錄</strong>。如果不是你自己剛剛按了連接，請按「不同意」。</p>
 <form method="post"><input type="hidden" name="handle" value="${esc(handle)}">
 <label>名字<input name="name" autocomplete="username" autocapitalize="off" required></label>
 <label class="next">密碼<input type="password" name="password" autocomplete="current-password" required></label>
 <label class="check"><input type="checkbox" name="body" value="1"><span>也讓它看體重、體脂和 InBody 數字</span></label>
+<label class="check"><input type="checkbox" name="plan" value="1"><span>也讓它寫菜單：可以新增、替換和刪除健身菜單</span></label>
 <button class="main" name="decision" value="approve">同意</button>
 <button name="decision" value="deny" formnovalidate>不同意</button></form>`, { headers });

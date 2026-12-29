@@ -32,6 +32,14 @@
   <p id="install-note" class="note" hidden></p>
 
   <section id="tab-lift">
+    <div id="plan" hidden>
+      <div id="plan-now">
+        <div class="head"><h2 id="plan-title">今天的菜單</h2><button type="button" id="plan-drop" class="link">刪掉</button></div>
+        <p id="plan-note" class="soft"></p>
+        <div id="plan-list"></div>
+      </div>
+      <details id="plan-next"><summary>接下來的菜單</summary><div id="plan-days"></div></details>
+    </div>
     <form id="lift-form" class="platform" autocomplete="off">
       <div class="pair">
         <label>動作<select id="lift-ex"></select></label>
@@ -200,7 +208,7 @@
         <label id="cloud-invite-field" hidden>邀請碼<input id="cloud-invite" autocomplete="off" autocapitalize="off"></label>
         <label>名字<input id="cloud-name" autocomplete="username" autocapitalize="off" maxlength="20" required></label>
         <label>密碼<input id="cloud-password" type="password" autocomplete="current-password" required></label>
-        <p id="cloud-privacy" class="soft" hidden>重訓、跑步、體重和 InBody 數字會存到雲端，照片不會。其他朋友看不到你的紀錄；管理的人在 app 裡也看不到，但管理的人和主機的主人技術上有辦法打開資料庫。</p>
+        <p id="cloud-privacy" class="soft" hidden>重訓、跑步、菜單、體重和 InBody 數字會存到雲端，照片不會。其他朋友看不到你的紀錄；管理的人在 app 裡也看不到，但管理的人和主機的主人技術上有辦法打開資料庫。</p>
         <button id="cloud-connect" class="go">登入</button>
         <button type="button" id="cloud-mode" class="link">第一次用？建立帳號</button>
       </form>
@@ -211,8 +219,8 @@
         <button type="button" id="ai-copy" class="go quiet">複製網址</button>
         <ol>
           <li>你的 AI 設定 → 連接器 → 新增自訂連接器 → 貼上網址</li>
-          <li>按「連接」→ 輸入這裡的名字和密碼 → 按「同意」</li>
-          <li>回到對話問：「看一下我這週練得怎麼樣？」</li>
+          <li>按「連接」→ 輸入這裡的名字和密碼 → 按「同意」。想讓它排菜單，先勾選「也讓它寫菜單」</li>
+          <li>回到對話問：「看一下我這週練得怎麼樣？」或「幫我排下週的菜單，放進 app」</li>
         </ol>
         <h2>已連接的 AI</h2>
         <div id="ai-list"></div>

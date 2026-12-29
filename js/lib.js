@@ -377,7 +377,7 @@ export function platesPerSide(weight, unit = 'kg') {
   return { plates, rest: Math.round(rest * 1000) / 1000, belowBar: false };
 }
 
-export const emptyData = () => ({ version: 1, sets: [], runs: [], weights: [], customExercises: [], customGroups: {}, lastBackup: null });
+export const emptyData = () => ({ version: 1, sets: [], runs: [], weights: [], plans: [], customExercises: [], customGroups: {}, lastBackup: null });
 
 const isNum = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
 const isText = (s, max) => typeof s === 'string' && s.length <= max;
@@ -395,6 +395,14 @@ const validRun = (r) => r && isText(r.id, 64) && isDate(r.date) && isNum(r.km, 0
   isNum(r.sec, 1, 1e7) && (r.hr == null || isNum(r.hr, 1, 300)) && isText(r.title ?? '', 500) && validExtra(r.extra) && validLaps(r.laps) &&
   (r.ai == null || (Array.isArray(r.ai) && r.ai.every((label) => isText(label, 60)))) &&
   (r.start == null || (isText(r.start, 30) && !Number.isNaN(Date.parse(r.start))));
+
+/** 菜單一天一份；kg 沒填代表重量由使用者自己決定 */
+export const PLAN_MAX = { items: 20, sets: 20, reps: 100, note: 500, itemNote: 200 };
+const validPlanItem = (i) => i && isText(i.ex, 60) && i.ex !== '' && (i.kg == null || isNum(i.kg, 0, 2000)) &&
+  (i.unit == null || i.unit === 'kg' || i.unit === 'lb') && Number.isInteger(i.sets) && isNum(i.sets, 1, PLAN_MAX.sets) &&
+  Number.isInteger(i.reps) && isNum(i.reps, 1, PLAN_MAX.reps) && (i.note == null || isText(i.note, PLAN_MAX.itemNote));
+const validPlan = (p) => p && isDate(p.date) && (p.note == null || isText(p.note, PLAN_MAX.note)) &&
+  Array.isArray(p.items) && isNum(p.items.length, 1, PLAN_MAX.items) && p.items.every(validPlanItem);
 
 /** 體重以外可以不填的身體數值 */
 export const BODY_FIELDS = [
@@ -605,11 +613,12 @@ export function parseBackup(text) {
     throw new Error('這不是這個 app 的備份檔');
   }
   const weights = data.weights ?? []; // 舊版備份沒有體重
-  if (!Array.isArray(weights) || !weights.every(validWeight) ||
+  const plans = data.plans ?? []; // 舊版備份沒有菜單
+  if (!Array.isArray(weights) || !weights.every(validWeight) || !Array.isArray(plans) || !plans.every(validPlan) ||
       !data.sets.every(validSet) || !data.runs.every(validRun)) throw new Error('備份檔內容有損壞');
   const custom = Array.isArray(data.customExercises) ? data.customExercises : [];
   return {
-    ...emptyData(), sets: data.sets, runs: data.runs, weights,
+    ...emptyData(), sets: data.sets, runs: data.runs, weights, plans,
     customExercises: custom.filter((n) => isText(n, 60) && n),
     customGroups: Object.fromEntries(Object.entries(data.customGroups ?? {}).filter(([n, g]) => isText(n, 60) && isText(g, 20))),
     lastBackup: isText(data.lastBackup, 30) ? data.lastBackup : null,
@@ -622,6 +631,7 @@ export function mergeBackup(current, backup) {
   const newSets = backup.sets.filter((s) => !ids.has(s.id));
   const weighed = new Set(current.weights.map((w) => w.date)); // 一天一筆，以手機上的為準
   const newWeights = backup.weights.filter((w) => !weighed.has(w.date));
+  const planned = new Set(current.plans.map((p) => p.date));
   const runIds = new Set(current.runs.map((r) => r.id));
   const merged = mergeRuns(current.runs, backup.runs.filter((r) => !runIds.has(r.id)));
   return {
@@ -630,6 +640,7 @@ export function mergeBackup(current, backup) {
       sets: [...current.sets, ...newSets],
       runs: merged.runs,
       weights: [...current.weights, ...newWeights],
+      plans: [...current.plans, ...backup.plans.filter((p) => !planned.has(p.date))],
       customExercises: [...new Set([...current.customExercises, ...backup.customExercises])],
       customGroups: { ...backup.customGroups, ...current.customGroups },
     },
@@ -684,6 +695,25 @@ export function recordSections(data, { from, to, lifts, runs, weights }) {
   if (weights) parts.push(section('體重、體脂', recent(data.weights).map((w) => `- ${dayLabel(w.date)}：${[formatBody(w), formatInBody(w)].filter(Boolean).join('・')}`)));
   return parts;
 }
+
+// ── 菜單 ──
+
+/** 每一項加上 done（當天已做幾組）；同一個動作排了兩次，就照順序算 */
+export function planProgress(plan, sets) {
+  const left = new Map([...groupBy(sets.filter((s) => s.date === plan.date), 'ex')].map(([ex, list]) => [ex, groupSets(list).length]));
+  return plan.items.map((item) => {
+    const done = Math.min(left.get(item.ex) ?? 0, item.sets);
+    left.set(item.ex, (left.get(item.ex) ?? 0) - done);
+    return { ...item, done };
+  });
+}
+export const planName = (i) => (i.kg == null ? i.ex : `${i.ex}　${formatLoad(i)}`);
+export const planAmount = (i) => `${i.sets} 組 × ${i.reps} 下`;
+
+/** 寫成 AI 看得懂的文字 */
+export const planText = (plan, sets) => [`## ${dayLabel(plan.date)}`, ...(plan.note ? [`備註：${plan.note}`] : []),
+  ...planProgress(plan, sets).map((i) => `- ${i.ex}，${i.kg == null ? '重量自己決定' : formatLoad(i)}，${planAmount(i)}（已做 ${i.done} 組）${i.note ? `：${i.note}` : ''}`),
+].join('\n');
 
 /** 組出要貼給 AI 的文字；weeks 為 0 代表全部。不含跑步標題，因為 Garmin 會把地名放進去 */
 export function buildPrompt(data, { today, question, weeks, lifts, runs, weights }) {

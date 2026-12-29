@@ -6,6 +6,7 @@ import { initInfo, renderInfo } from './body.js';
 import { initCalendar, showDates } from './calendar.js';
 import { initCloud, cloudChanged } from './cloud.js';
 import { initRunAi } from './run-ai.js';
+import { initPlan, renderPlan } from './plan.js';
 import { initRest, startRest, stopRest } from './rest.js';
 import { load, update, onExternalChange, newId } from './store.js';
 
@@ -240,6 +241,19 @@ function selectExercise(name) {
   renderLiftHints();
 }
 
+/** 從菜單帶入動作、重量和目標次數；菜單沒寫重量就用上次的 */
+function usePlan(item) {
+  selectExercise(item.ex);
+  if (item.kg != null) {
+    setUnit(item.unit ?? 'kg');
+    $('lift-kg').value = L.fromKg(item.kg, unit);
+  }
+  setGoal(item.reps);
+  fillReps(item.reps);
+  renderLiftHints();
+  $('lift-form').scrollIntoView({ block: 'start' });
+}
+
 // ── 中途降重：降重部分接在同一組後面，做完才開始休息 ──
 
 let dropFrom = null; // 降重前的重量與次數，做完後填回去給下一組用
@@ -353,6 +367,7 @@ function renderLift() {
   $('lift-day').textContent = today ? '今天的組數' : L.isDate(date) ? `${L.formatDate(date)}的組數` : '組數';
   const exercises = [...groupBy(data.sets.filter((s) => s.date === date), 'ex')].map(([ex, sets]) => [ex, L.groupSets(sets)]);
   showSetNumber();
+  renderPlan();
   $('lift-list').innerHTML = exercises.map(([ex, groups]) =>
     `<h3>${esc(ex)}・${groups.length} 組</h3>${groups.map((group, i) => group.map((s, j) =>
       itemRow('sets', s, `${L.formatLoad(s)} × ${s.reps}`, [`第 ${i + 1} 組`, j ? '降重' : L.goalNote(s), L.rirNote(s)].filter(Boolean).join('・'), 'edit')).join('')).join('')}`,
@@ -781,6 +796,7 @@ initCalendar({
   },
 });
 initRunAi({ data: () => data, commit, toast });
+initPlan({ data: () => data, date: () => $('lift-date').value, commit, toast, onUse: usePlan });
 render();
 for (const g of X.GROUPS) $('ex-group').add(new Option(g, g));
 $('organize-open').addEventListener('click', openOrganize);

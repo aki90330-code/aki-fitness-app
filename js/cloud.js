@@ -4,7 +4,7 @@ import * as L from './lib.js';
 import { applyChanges, fingerprint, keyOf, localChanges, toRecords } from './sync.js';
 
 const $ = (id) => document.getElementById(id);
-const KEY = 'aki-fitness-cloud'; // { url, token, user, rev, epoch, base, at }，不進備份檔；登出後 token 是 null
+const KEY = 'aki-fitness-cloud'; // { url, token, user, rev, epoch, base, at, plans }，不進備份檔；登出後 token 是 null
 const FIRST = { rev: 0, epoch: 0, base: {} };
 const BATCH = 800; // 一次最多傳幾筆
 
@@ -43,6 +43,8 @@ async function call(path, body = {}, { url, token } = cloud) {
 // ── 同步 ─────────────────────────────
 
 async function syncOnce() {
+  // 舊版 app 不認得菜單，雲端會略過不給；更新後第一次同步從頭拿一遍，補上略過的
+  if (!cloud.plans) save({ ...cloud, rev: 0, plans: true });
   const using = cloud;
   let before = toRecords(app.data());
   // 手機上突然整個空了，多半是資料被清掉，不是一筆一筆刪的：改成從雲端拿回來
@@ -51,7 +53,7 @@ async function syncOnce() {
   do {
     const batch = changes.slice(0, BATCH);
     changes = changes.slice(BATCH);
-    const result = await call('sync', { since: cloud.rev, epoch: cloud.epoch, changes: batch });
+    const result = await call('sync', { since: cloud.rev, epoch: cloud.epoch, plans: true, changes: batch });
     if (cloud !== using && cloud?.token !== using.token) return; // 等待時已中斷連接
     if (result.reset) {
       save({ ...cloud, ...FIRST });
@@ -147,7 +149,7 @@ async function renderAis() {
     const { ais } = await call('ais');
     $('ai-list').innerHTML = ais.map((a) => {
       const at = new Date(a.createdAt);
-      return `<div class="item"><div><b>${L.escapeHtml(a.name)}</b><small>${L.formatDate(L.localDate(at))} 連接・${a.body ? '可以看體重' : '看不到體重'}</small></div>` +
+      return `<div class="item"><div><b>${L.escapeHtml(a.name)}</b><small>${L.formatDate(L.localDate(at))} 連接・${a.body ? '可以看體重' : '看不到體重'}・${a.plan ? '可以寫菜單' : '不能寫菜單'}</small></div>` +
         `<button type="button" class="link" data-ai="${L.escapeHtml(a.id)}" aria-label="收回 ${L.escapeHtml(a.name)} 的連接">收回</button></div>`;
     }).join('') || '<p class="empty">還沒有連接 AI。</p>';
   } catch (err) {

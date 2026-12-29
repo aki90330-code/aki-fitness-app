@@ -1,9 +1,10 @@
-// 給 AI 用的工具，只能讀、不能改。
+// 給 AI 用的工具。紀錄只能讀；使用者同意的話，可以寫菜單（plans.js）。
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 import * as L from '../js/lib.js';
 import { bodyweightNames } from '../js/exercises.js';
+import { addPlanTools } from './plans.js';
 
 const taipei = (ms, options) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei', ...options }).format(ms);
 const today = () => taipei(Date.now(), { dateStyle: 'short' });
@@ -23,17 +24,21 @@ function overview({ data, synced }, body) {
   });
   const best = L.bestLifts(data.sets, bodyweightNames(data)).slice(0, 12).map(({ max, set }) => `- ${set.ex}：${Math.round(L.fromKg(max, set.unit ?? 'kg'))} ${set.unit ?? 'kg'}（${set.date}，${L.formatSet(set)}）`);
   const weight = L.weightHistory(data.weights)[0];
+  const planned = data.plans.map((p) => p.date).filter((d) => d >= now).sort();
   return [
     `今天是 ${L.formatDate(now)}。手機最後一次同步：${synced ? taipei(synced, { dateStyle: 'short', timeStyle: 'short' }) : '還沒同步過'}（台北時間），之後的紀錄這裡看不到。`,
     `## 最近四週\n${weeks.join('\n')}`,
     `## 推算的 1RM（公式估算，不是實際測得）\n${best.join('\n') || '還沒有可以推算的紀錄'}`,
     `## 體重\n${!body ? NO_BODY : weight ? `${weight.date}：${[L.formatBody(weight), L.changeText(weight), L.formatInBody(weight)].filter(Boolean).join('・')}` : '還沒有紀錄'}`,
+    `## 今天起已排菜單的日子\n${planned.join('、') || '還沒有'}`,
   ].join('\n\n');
 }
 
-function buildServer(records, { body }) {
-  const server = new McpServer({ name: '我的健身紀錄', version: '1.0.0' }, {
-    instructions: '這是使用者自己的重訓、跑步與身體紀錄，唯讀。先用 training_overview 看近況，再用 read_records 看細節。用繁體中文回答；紀錄不足以判斷時直接問，不要猜。',
+function buildServer(records, { body, plan }) {
+  const server = new McpServer({ name: '我的健身紀錄', version: '1.1.0' }, {
+    instructions: '這是使用者自己的重訓、跑步與身體紀錄，練過的紀錄唯讀。先用 training_overview 看近況，再用 read_records 看細節。用繁體中文回答；紀錄不足以判斷時直接問，不要猜。' + (plan
+      ? '使用者要你把菜單放進 app 時，先看紀錄和 list_exercises，再用 add_plans 寫入；一天一份，那天已經有菜單就先問要不要替換。只在使用者要求時才寫、換或刪。'
+      : '你只能看菜單，不能寫：使用者連接時沒有開放。對方要你寫菜單時，請對方在 AI 的連接器設定重新連接，並勾選「也讓它寫菜單」。'),
   });
   const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 
@@ -76,6 +81,7 @@ function buildServer(records, { body }) {
       ...(r.laps ?? []).map((l, i) => `- 第 ${i + 1} 圈：${[`${L.formatKm(l.km)} km`, L.formatDuration(l.sec), L.formatPace(l.sec, l.km), l.hr && `心率 ${l.hr}`, l.cadence && `步頻 ${l.cadence}`, l.watts && `${l.watts} 瓦`].filter(Boolean).join('，')}`),
     ].join('\n')).join('\n\n') || `${args.date} 沒有跑步紀錄`);
   });
+  addPlanTools(server, records, { write: plan, today, date, text, readOnly });
   return server;
 }
 

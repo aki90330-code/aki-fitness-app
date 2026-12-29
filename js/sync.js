@@ -1,8 +1,8 @@
 // 雲端同步的資料格式：把整份紀錄拆成一筆一筆，只傳有變動的。手機和伺服器共用。
 import { emptyData, parseBackup } from './lib.js';
 
-const KINDS = { set: 'sets', run: 'runs', weight: 'weights' };
-const idOf = (kind, x) => (kind === 'weight' ? x.date : x.id); // 體重一天一筆
+const KINDS = { set: 'sets', run: 'runs', weight: 'weights', plan: 'plans' };
+const idOf = (kind, x) => (kind === 'weight' || kind === 'plan' ? x.date : x.id); // 體重、菜單一天一筆
 export const keyOf = (c) => `${c.kind}:${c.id}`;
 
 /** 照片只留在手機，不上傳 */

@@ -35,8 +35,10 @@ const ORIGIN = '原名:';
 const HOME = new Map(EXERCISES.flatMap((g) => g.items.map((i) => [i.name, g.group])));
 export const isBuiltIn = (name) => HOME.has(name);
 
+const planned = (data) => data.plans.flatMap((p) => p.items.map((i) => i.ex));
+
 /** 所有動作的名字，自訂的在前面；包含已隱藏的 */
-export const exerciseNames = (data) => [...new Set([...data.customExercises, ...data.sets.map((s) => s.ex)])]
+export const exerciseNames = (data) => [...new Set([...data.customExercises, ...data.sets.map((s) => s.ex), ...planned(data)])]
   .filter((n) => !isBuiltIn(n)).concat([...HOME.keys()]);
 
 /** 還沒歸類是空字串 */
@@ -62,12 +64,12 @@ export function setGroup(data, name, group) {
 
 /** 改回內建動作原本的名字可以；和其他動作同名就不行，避免兩個動作的紀錄混在一起 */
 export const canRename = (data, from, to) => !exerciseNames(data).includes(to) ||
-  (originOf(data, from) === to && groupOf(data, to) === HIDDEN && !data.sets.some((s) => s.ex === to));
+  (originOf(data, from) === to && groupOf(data, to) === HIDDEN && !data.sets.some((s) => s.ex === to) && !planned(data).includes(to));
 
-/** 改名，以前的紀錄一起改 */
+/** 改名，以前的紀錄和菜單一起改 */
 export function renameExercise(data, from, to, group) {
   const origin = originOf(data, from);
-  for (const s of data.sets) if (s.ex === from) s.ex = to;
+  for (const x of [...data.sets, ...data.plans.flatMap((p) => p.items)]) if (x.ex === from) x.ex = to;
   data.customExercises = data.customExercises.filter((n) => n !== from && n !== to);
   if (!isBuiltIn(to)) data.customExercises.push(to);
   data.customGroups = Object.fromEntries(Object.entries(data.customGroups).filter(([n]) => n !== from && n !== ORIGIN + from));
@@ -76,8 +78,8 @@ export function renameExercise(data, from, to, group) {
   if (isBuiltIn(origin) && !isBuiltIn(to)) setGroup(data, ORIGIN + to, origin);
 }
 
-/** 有紀錄的或內建的只是隱藏；沒有紀錄的自訂動作就直接刪掉 */
-export const onlyHides = (data, name) => isBuiltIn(originOf(data, name)) || data.sets.some((s) => s.ex === name);
+/** 有紀錄、排在菜單裡的或內建的只是隱藏；沒有紀錄的自訂動作就直接刪掉 */
+export const onlyHides = (data, name) => isBuiltIn(originOf(data, name)) || data.sets.some((s) => s.ex === name) || planned(data).includes(name);
 export function removeExercise(data, name) {
   if (onlyHides(data, name)) return setGroup(data, name, HIDDEN);
   data.customExercises = data.customExercises.filter((n) => n !== name);
