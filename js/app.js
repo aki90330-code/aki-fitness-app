@@ -274,8 +274,45 @@ let dropFrom = null; // 降重前的重量與次數，做完後填回去給下�
 
 /** 按鈕寫出現在是第幾組；降重算在同一組裡 */
 function showSetNumber() {
+  if (finished && finished !== finishKey()) hideFinish(); // 換動作、刪掉紀錄或又多做一組
   const done = L.groupSets(setsOf(currentEx).filter((s) => s.date === $('lift-date').value)).length;
   $('lift-save').textContent = dropFrom ? '記錄降重' : `記錄第 ${done + 1} 組`;
+}
+
+// ── 菜單上的動作做完了：顯示完成，不倒數 ──
+
+let finished = null; // 剛做完的是菜單上哪一項
+let nextItem = null;
+
+const todaysPlan = () => data.plans.find((p) => p.date === L.localDate());
+const finishedItem = () => ($('lift-date').value === L.localDate() ? L.planFinished(todaysPlan(), data.sets, currentEx) : undefined);
+/** 同步後資料會換成新的一份，所以用位置比對 */
+function finishKey() {
+  const item = finishedItem();
+  return item && `${todaysPlan().items.indexOf(item)} ${item.ex}`;
+}
+
+function hideFinish() {
+  finished = null;
+  $('finish').hidden = true;
+  document.body.classList.remove('finishing');
+}
+
+/** 做完一組：菜單上這個動作的最後一組就顯示完成，其他的開始休息 */
+function afterSet() {
+  const item = finishedItem();
+  hideFinish();
+  if (!item) return startRest();
+  stopRest();
+  const plan = todaysPlan();
+  const at = plan.items.indexOf(item);
+  const left = L.planProgress(plan, data.sets).map((p, i) => ({ item: plan.items[i], i, open: p.done < p.sets })).filter((p) => p.open);
+  nextItem = (left.find((p) => p.i > at) ?? left[0])?.item ?? null;
+  finished = finishKey();
+  $('finish-text').textContent = nextItem ? `${item.ex}・${item.sets} 組` : '今天的菜單都做完了';
+  $('finish-go').textContent = nextItem ? '下一個動作' : '好';
+  $('finish').hidden = false;
+  document.body.classList.add('finishing');
 }
 
 function setDrop(from) {
@@ -698,7 +735,7 @@ function recordSet(continues) {
   } else {
     endDrop();
     fillReps(goal ?? readNumber('lift-reps'));
-    if (live) startRest();
+    if (live) afterSet();
   }
   toast(`已記錄 ${currentEx} ${L.formatLoad(set)} × ${L.formatReps(set)}${set.drop ? '（降重）' : ''}${L.rirNote(set) && `，${L.rirNote(set)}`}`, () => {
     endDrop();
@@ -717,9 +754,16 @@ $('lift-goal').addEventListener('change', (e) => {
 });
 $('lift-form').addEventListener('submit', (e) => { e.preventDefault(); recordSet(false); });
 $('lift-drop').addEventListener('click', () => recordSet(true));
+$('finish-go').addEventListener('click', () => {
+  const next = nextItem;
+  hideFinish();
+  if (!next) return;
+  showTab('lift');
+  usePlan(next);
+});
 $('drop-cancel').addEventListener('click', () => {
   endDrop();
-  if ($('lift-date').value === L.localDate()) startRest();
+  if ($('lift-date').value === L.localDate()) afterSet();
 });
 
 $('edit-cancel').addEventListener('click', () => $('edit-dialog').close());

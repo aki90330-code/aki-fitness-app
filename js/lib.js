@@ -707,6 +707,12 @@ export function planProgress(plan, sets) {
     return { ...item, done };
   });
 }
+/** 這個動作剛好做完菜單上的組數，回傳那一項；還沒做完，或已經多做了，就是 undefined */
+export function planFinished(plan, sets, ex) {
+  const done = groupSets(sets.filter((s) => s.date === plan?.date && s.ex === ex)).length;
+  let total = 0;
+  return plan?.items.find((i) => i.ex === ex && (total += i.sets) === done);
+}
 export const planName = (i) => (i.kg == null ? i.ex : `${i.ex}　${formatLoad(i)}`);
 export const planAmount = (i) => `${i.sets} 組 × ${i.reps} 下`;
 

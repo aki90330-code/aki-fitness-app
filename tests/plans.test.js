@@ -55,3 +55,13 @@ test('舊版 app 拿不到菜單、同步照常；更新後從頭拿就有', () 
   assert.throws(() => records.savePlans([['2026-12-31', { ...plan('2026-12-31'), items: [] }]]));
   assert.equal(records.all().data.plans.length, 1);
 });
+
+test('剛好做完菜單上的組數才算完成', () => {
+  const twice = plan(undefined, [{ ex: '槓鈴深蹲', sets: 2, reps: 5 }, { ex: '槓鈴臥推', sets: 1, reps: 8 }, { ex: '槓鈴深蹲', sets: 1, reps: 10 }]);
+  const done = (n, more = []) => L.planFinished(twice, [...Array.from({ length: n }, (_, i) => set(`s${i}`)), ...more], '槓鈴深蹲');
+  assert.deepEqual([0, 1, 2, 3, 4].map((n) => done(n)), [undefined, undefined, twice.items[0], twice.items[2], undefined]);
+  assert.equal(done(2, [set('d', { drop: true })]), twice.items[0]); // 降重算在同一組
+  assert.equal(done(1, [set('y', { date: '2026-12-29' })]), undefined);
+  assert.equal(L.planFinished(twice, [set('a')], '硬舉'), undefined);
+  assert.equal(L.planFinished(undefined, [set('a')], '槓鈴深蹲'), undefined);
+});
