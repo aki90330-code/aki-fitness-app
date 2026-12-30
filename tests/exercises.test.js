@@ -71,6 +71,7 @@ test('示範圖：自訂動作自動配對，也能自己選，改名、備份�
   const d = make({ customExercises: ['酒杯深蹲', 'T槓划船機窄握', '滑輪三頭', '斜上胸推機', '壺鈴擺盪'] });
   const at = (name) => pictureFor(d, name)?.ex;
   assert.deepEqual(d.customExercises.map(at), ['酒杯深蹲', 'T 槓划船', '三頭下壓', '斜上胸推機', undefined]);
+  for (const [name, ex] of [['站姿T槓划船窄握', 'T 槓划船'], ['趴姿T槓划船', '趴姿 T 槓划船'], ['趴式腿後勾', '趴姿腿後勾'], ['站姿肩推機', '站姿肩推機']]) assert.equal(pictureFor(make({}), name)?.ex, ex, name);
   X.setPicture(d, '壺鈴擺盪', '酒杯深蹲');
   X.renameExercise(d, '壺鈴擺盪', '擺盪', '腿');
   assert.equal(at('擺盪'), '酒杯深蹲');

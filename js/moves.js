@@ -1,6 +1,7 @@
 // 重訓頁的示範圖：器械沿用 machines.js 的動畫，這裡補上啞鈴、徒手和其他動作。
 // 槓鈴動作不在這裡，重訓頁會畫出要掛的槓片。
-import { FLOOR, LEN, MACHINES, between, cable, drawMachine, frame, grip, joint, line, mix, pad, person, polar, seat, seated, stack } from './machines.js';
+import { FLOOR, LEN, between, frame, grip, joint, line, mix, pad, person, polar, seat, seated } from './figure.js';
+import { MACHINES, drawMachine } from './machines.js';
 import { BAR_LIFTS, homeGroup, originOf, pictureChoice } from './exercises.js';
 
 const circle = (p, r, cls = 'm-moving') => `<circle class="${cls}" cx="${Math.round(p[0] * 10) / 10}" cy="${Math.round(p[1] * 10) / 10}" r="${r}"/>`;
@@ -77,12 +78,6 @@ const MOVES = [
     return FLOOR + person({ hip, sh, hand, foot: [hip[0] - 36, hip[1] + 42], toe: [hip[0] - 46, hip[1] + 48], hot: ['torso', 'arm'] }) +
       frame([112, 190], [112, 101]) + frame([92, 190], [132, 190]) + bar(hand);
   } },
-  { ex: '斜上胸推機', group: '胸', like: /(上斜|斜上).*推/, works: '上胸、肩膀前側', out: '往斜上方推', back: '慢慢收回胸前', draw(t) {
-    const p = seated(80, 116);
-    const hand = between([88, 86], [107, 55], t);
-    return FLOOR + frame([204, 190], [204, 92]) + line([[204, 92], [hand[0] + 14, hand[1] - 6], hand], 'm-frame', 6) + circle(between([204, 92], hand, 0.42), 16) +
-      seat(80, 116) + person({ ...p, hand, hot: ['torso', 'arm'] }) + grip(hand);
-  } },
   { ex: '引體向上', works: '背、手臂前側', out: '胸口往上帶', back: '慢慢下來', draw(t) {
     const hand = [118, 20];
     const sh = between([112, 74], [98, 47], t);
@@ -98,34 +93,12 @@ const MOVES = [
       line([sh, joint(sh, [164, 145], LEN.arm, 1), [164, 145]], 'm-body', 8) +
       person({ hip, sh, hand, foot: [78, 184], hot: ['torso'] }) + dumbbell(hand, 0);
   } },
-  { ex: 'T 槓划船', group: '背', like: /T\s*[槓杠桿].*划船/i, works: '背、手臂前側', out: '手肘往後拉，夾背', back: '慢慢放下去', draw(t) {
-    const hip = [74, 112];
-    const sh = polar(hip, 34, LEN.torso);
-    const hand = between([124, 137], [112, 119], t);
-    const pivot = [12, 186];
-    const reach = Math.atan2(pivot[1] - hand[1], hand[0] - pivot[0]) * (180 / Math.PI);
-    const end = polar(hand, reach, 60);
-    return FLOOR + line([[62, 188], [106, 188]], 'm-plate-line', 6) + line([pivot, polar(end, reach, 12)], 'm-frame', 5) +
-      person({ hip, sh, hand, foot: [80, 182], hot: ['torso'] }) + circle(end, 16) + grip(hand);
-  } },
   { ex: '啞鈴肩推', works: '肩膀、手臂後側', out: '往上推', back: '慢慢放回肩旁', draw(t) {
     const p = seated(96);
     const hand = between([110, 80], [97, 35], t);
     return FLOOR + seat(96) + person({ ...p, hand, hot: ['arm'] }) + dumbbellEnd(hand);
   } },
-  { ex: '站姿肩推機', group: '肩', like: /站姿.*肩推/, works: '肩膀、手臂後側', out: '往上推', back: '慢慢放回肩旁', draw(t) {
-    const p = standing(96, 90, 107);
-    const hand = between([116, 50], [103, 8], t);
-    return FLOOR + frame([200, 190], [200, 62]) + line([[200, 62], hand], 'm-frame', 6) + circle(between([200, 62], hand, 0.4), 15) +
-      person({ ...p, hand, hot: ['arm'] }) + grip(hand);
-  } },
   { ex: '側平舉', works: '肩膀側面', out: '往兩側抬到肩膀高', back: '慢慢放下', draw: (t) => FLOOR + frontRaise(mix(-80, -2, t)) },
-  { ex: '臉拉', works: '肩膀後側、上背', out: '往臉的兩側拉', back: '慢慢伸直', draw(t) {
-    const p = standing(76, 90);
-    const hand = between([129, 42], [100, 38], t);
-    return FLOOR + stack(206, 34 * t) + frame([189, 70], [189, 40]) + cable([186, 44], hand) +
-      person({ ...p, hand, elbowSide: mix(0.6, 0.3, t), hot: ['arm'] }) + grip(hand);
-  } },
   { ex: '啞鈴彎舉', works: '手臂前側', out: '手肘不動，往上彎', back: '慢慢放下', draw(t) {
     const p = standing(112);
     const elbow = polar(p.sh, -88, LEN.arm);
@@ -159,7 +132,7 @@ const MOVES = [
 
 /** 所有示範圖，依部位排 */
 export const PICTURES = [
-  ...MACHINES.map((m) => ({ ex: m.ex, group: homeGroup(m.ex), works: m.works, out: m.out, back: m.back, like: m.ex === '三頭下壓' ? /(滑輪|繩索|纜繩).*三頭/ : undefined, draw: (t) => drawMachine(m, t) })),
+  ...MACHINES.map((m) => ({ ex: m.ex, group: m.part, works: m.works, out: m.out, back: m.back, like: m.like, draw: (t) => drawMachine(m, t) })),
   ...MOVES.map((m) => ({ ...m, group: m.group ?? homeGroup(m.ex) })),
 ];
 export const NO_PICTURE = '不顯示';

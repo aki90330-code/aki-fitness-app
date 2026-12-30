@@ -184,8 +184,9 @@ function removeEditing() {
 
 const firstVisible = () => [...$('lift-ex').options].map((o) => o.value).find((n) => visibleNames().includes(n));
 function linkMachine() {
-  showMachineLink(X.originOf(data, currentEx), currentEx);
-  showMove(pictureFor(data, currentEx));
+  const picture = pictureFor(data, currentEx);
+  showMachineLink(picture?.ex ?? X.originOf(data, currentEx), currentEx);
+  showMove(picture);
 }
 
 let currentEx = '槓鈴深蹲';
@@ -266,6 +267,26 @@ function usePlan(item) {
   fillReps(item.reps);
   renderLiftHints();
   $('lift-form').scrollIntoView({ block: 'start' });
+}
+
+/** 這台機器記在哪個動作：清單上已經有就沿用，包括使用者自己取的名字 */
+function machineName(m) {
+  if (X.isBuiltIn(m.ex)) return X.currentName(data, m.ex);
+  const names = visibleNames();
+  return names.includes(m.ex) ? m.ex : names.find((n) => pictureFor(data, n)?.ex === m.ex) ?? m.ex;
+}
+
+/** 從器械教學選了一台；清單上還沒有就加進去 */
+function useMachine(m) {
+  const name = machineName(m);
+  if (!X.isBuiltIn(name) && !visibleNames().includes(name)) {
+    if (!commit((d) => {
+      if (!X.exerciseNames(d).includes(name)) d.customExercises.push(name);
+      X.setGroup(d, name, m.part);
+    })) return;
+    toast(`已把「${name}」加到動作清單`);
+  }
+  selectExercise(name);
 }
 
 // ── 中途降重：降重部分接在同一組後面，做完才開始休息 ──
@@ -867,7 +888,7 @@ initOrganize({
     names: X.exerciseNames(data).filter((n) => X.groupOf(data, n) === group && (group === X.HIDDEN ? X.currentName(data, n) === n : !X.isBuiltIn(n))) })),
   move: (name, group) => (group === X.HIDDEN ? dropExercise(name) : commit((d) => X.setGroup(d, name, group))),
 });
-initMachines({ onUse: selectExercise, nameOf: (ex) => X.currentName(data, ex) });
+initMachines({ onUse: useMachine, nameOf: machineName });
 selectExercise(X.groupOf(data, currentEx) === X.HIDDEN ? firstVisible() ?? currentEx : currentEx);
 initRest();
 if (loaded) initCloud({ data: () => data, commit, toast });

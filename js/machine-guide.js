@@ -1,15 +1,18 @@
-// 拍器械 → 對照圖示選出是哪一台 → 看動畫與說明。照片只留在記憶體，關掉就沒了。
-import { GENERAL_CARE, MACHINES, drawMachine, machineFor, machineQuestion, motionAt } from './machines.js';
+// 找器械：部位 → 動作 → 站、坐、趴等不同機型 → 看動畫與說明。拍了照就擺在旁邊對照。
+// 照片只留在記憶體，關掉就沒了。
+import { FAMILIES, GENERAL_CARE, MACHINES, drawMachine, familyFor, machineFor, machineQuestion, machinesIn, motionAt } from './machines.js';
 import { shrink } from './photo.js';
 
 const $ = (id) => document.getElementById(id);
 const BREATH = { out: '吐氣', hold: '停一下', back: '吸氣，放慢', rest: '準備下一下' };
 
 let linked = null; // 目前選的動作有沒有對應的器械
+let swap = null; // 同類的其他機型
+let goBack = () => {};
 let photo = null;
 let photoUrl = null;
 let useMachine = () => {};
-let nameOf = (ex) => ex; // 內建動作可能被改過名
+let nameOf = (m) => m.ex; // 記錄時用的動作名稱，可能被使用者改過
 let stopMotion = () => {};
 
 const svg = (m, t, label) =>
@@ -31,22 +34,51 @@ function setPhoto(file) {
   else $('machine-img').removeAttribute('src');
 }
 
-function showPicker() {
+function setBack(text, action) {
+  $('machine-back').textContent = text;
+  $('machine-back').hidden = false;
+  goBack = action;
+}
+
+function showList(title, hint, html) {
   stopMotion();
-  $('machine-title').textContent = photo ? '這是哪一台？' : '器械教學';
-  $('machine-hint').textContent = photo
-    ? '找姿勢最像的圖點進去。這裡不會自動辨認照片，認不出來可以傳給 AI。'
-    : '點一台看動畫、步驟和注意事項。';
+  $('machine-title').textContent = title;
+  $('machine-hint').textContent = hint;
   $('machine-shoot').textContent = photo ? '重拍一張' : '拍照對照';
+  $('machine-list').innerHTML = html;
   $('machine-pick').hidden = false;
-  $('machine-guide').hidden = $('machine-back').hidden = true;
-  if (!$('machine-list').childElementCount) {
-    $('machine-list').innerHTML = [...new Set(MACHINES.map((m) => m.group))].map((group) =>
-      `<h3>${group}</h3><div class="machines">${MACHINES.filter((m) => m.group === group).map((m) =>
-        `<button type="button" data-machine="${m.id}">${svg(m, 0.45)}<span>${m.name}</span></button>`).join('')}</div>`).join('');
-  }
+  $('machine-guide').hidden = true;
+}
+
+/** 第一層：依部位列出動作 */
+function showPicker() {
+  const card = (f) => {
+    const [first] = machinesIn(f);
+    return `<button type="button" data-family="${FAMILIES.indexOf(f)}">${svg(first, 0.45)}<span>${f.name}<small>${f.ids.length > 1 ? `${f.ids.length} 種` : first.kind}</small></span></button>`;
+  };
+  showList(photo ? '這是練什麼動作？' : '找器械', photo
+    ? '先找姿勢最像的動作，再選是哪一種機器。這裡不會自動辨認照片，認不出來可以傳給 AI。'
+    : '先選動作，再選站、坐、趴等不同的機器。',
+  [...new Set(FAMILIES.map((f) => f.group))].map((group) =>
+    `<h3>${group}</h3><div class="machines">${FAMILIES.filter((f) => f.group === group).map(card).join('')}</div>`).join(''));
+  $('machine-back').hidden = true;
   open();
 }
+
+/** 第二層：同一個動作的不同機器 */
+function showFamily(family) {
+  showList(`${family.name}：選你用的機器`, '機器不同，重量不能直接比，所以每一種分開記錄。',
+    `<div class="machines kinds">${machinesIn(family).map((m) =>
+      `<button type="button" data-machine="${m.id}">${svg(m, 0.45)}<span><b>${m.kind}</b><small>${m.name}</small></span></button>`).join('')}</div>`);
+  setBack('‹ 看所有動作', showPicker);
+  open();
+}
+
+const openFamily = (family) => (family.ids.length > 1 ? showFamily(family) : showGuide(machinesIn(family)[0]));
+
+const siblings = (m) => (m.family.ids.length < 2 ? '' :
+  `<div class="siblings"><b>不是這台？換成</b><div>${machinesIn(m.family).filter((x) => x !== m).map((x) =>
+    `<button type="button" data-sibling="${x.id}">${x.kind}</button>`).join('')}</div></div>`);
 
 function play(m) {
   const stage = $('machine-guide').querySelector('.motion');
@@ -90,17 +122,20 @@ function showGuide(m) {
       <figcaption><div aria-hidden="true"><b id="motion-cue"></b><span id="motion-breath"></span></div><button type="button" id="motion-toggle"></button></figcaption></figure>
     <p class="works"><b>練到：</b>${m.works}</p>
     ${m.note ? `<p><b>${m.note}</b></p>` : ''}
+    ${siblings(m)}
     <h3>先調整</h3>${list('ul', m.setup)}
     <h3>怎麼做</h3>${list('ol', m.steps)}
     <div class="care"><h3>注意</h3>${list('ul', [...m.care, ...GENERAL_CARE])}</div>
     <p class="soft works">每家機型不太一樣，以機器上貼的圖示為準；不確定就問現場教練。</p>
     <button type="button" id="machine-use" class="go"></button>`;
-  $('machine-use').textContent = `用「${nameOf(m.ex)}」記錄`;
+  $('machine-use').textContent = `用「${nameOf(m)}」記錄`;
   $('machine-pick').hidden = true;
-  $('machine-guide').hidden = $('machine-back').hidden = false;
+  $('machine-guide').hidden = false;
+  const many = m.family.ids.length > 1;
+  setBack(many ? `‹ ${m.family.name}有 ${m.family.ids.length} 種` : '‹ 看所有動作', many ? () => showFamily(m.family) : showPicker);
   $('machine-use').addEventListener('click', () => {
     $('machine-dialog').close();
-    useMachine(nameOf(m.ex));
+    useMachine(m);
   });
   open();
   play(m);
@@ -145,11 +180,16 @@ async function copyQuestion() {
   }
 }
 
-/** 選到有教學的動作時才出現連結，直接通往那一台 */
-export function showMachineLink(ex, name = ex) {
+/** 重訓頁的連結：這台怎麼用、同類還有哪些機器。ex 是對應的內建動作或示範圖，沒有就不顯示 */
+export function showMachineLink(ex, name) {
   linked = machineFor(ex) ?? null;
   $('machine-open').hidden = !linked;
   if (linked) $('machine-open').textContent = `看「${name}」怎麼用`;
+  const family = familyFor(ex);
+  const others = family ? machinesIn(family).filter((m) => m !== linked) : [];
+  swap = others.length ? family : null;
+  $('machine-swap').hidden = !swap;
+  if (swap) $('machine-swap').textContent = `${linked ? '換別種機器' : '改用機器'}（${others.slice(0, 2).map((m) => m.kind).join('、')}${others.length > 2 ? `等 ${others.length} 種` : ''}）`;
 }
 
 export function initMachines({ onUse, nameOf: current }) {
@@ -161,8 +201,15 @@ export function initMachines({ onUse, nameOf: current }) {
   $('machine-file').addEventListener('change', takePhoto);
   $('machine-file').addEventListener('cancel', showPicker); // 沒拍就直接看圖示清單
   $('machine-open').addEventListener('click', () => showGuide(linked));
-  $('machine-back').addEventListener('click', showPicker);
+  $('machine-swap').addEventListener('click', () => openFamily(swap));
+  $('machine-back').addEventListener('click', () => goBack());
+  $('machine-guide').addEventListener('click', (e) => {
+    const id = e.target.closest('[data-sibling]')?.dataset.sibling;
+    if (id) showGuide(MACHINES.find((m) => m.id === id));
+  });
   $('machine-list').addEventListener('click', (e) => {
+    const family = e.target.closest('[data-family]')?.dataset.family;
+    if (family) return openFamily(FAMILIES[family]);
     const id = e.target.closest('[data-machine]')?.dataset.machine;
     if (id) showGuide(MACHINES.find((m) => m.id === id));
   });

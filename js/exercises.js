@@ -23,7 +23,7 @@ export const EXERCISES = [
 ];
 export const BAR_LIFTS = new Set(EXERCISES.flatMap((g) => g.items).filter((i) => i.bar).map((i) => i.name));
 /** 用到自己體重的動作：記錄的重量不等於真正的負荷，不推算 1RM */
-export const BODYWEIGHT = new Set(EXERCISES.flatMap((g) => g.items).filter((i) => i.body).map((i) => i.name));
+export const BODYWEIGHT = new Set([...EXERCISES.flatMap((g) => g.items).filter((i) => i.body).map((i) => i.name), '輔助雙槓撐體', '撐體舉腿', '平趴背部伸展']);
 
 // ── 使用者自己編輯過的動作 ──
 // 內建和自訂動作的更動都記在 customGroups：動作 → 分類；HIDDEN 代表不列在清單。

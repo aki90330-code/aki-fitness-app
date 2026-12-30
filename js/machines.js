@@ -1,57 +1,7 @@
 // 固定式器械教學：每台的說明文字，以及用火柴人畫出來的動作。
-// 場景是 t 的函式：t=0 是起始（放回），t=1 是出力到底；座標系 240×200，y 向下。
-
-export const LEN = { torso: 52, arm: 28, leg: 42 };
-const rad = (deg) => (deg * Math.PI) / 180;
-export const mix = (a, b, t) => a + (b - a) * t;
-export const between = (p, q, t) => [mix(p[0], q[0], t), mix(p[1], q[1], t)];
-/** 從 p 往某角度走 len；0 度向右、90 度向上 */
-export const polar = (p, deg, len) => [p[0] + len * Math.cos(rad(deg)), p[1] - len * Math.sin(rad(deg))];
-
-/** 兩節等長的肢體：已知兩端求中間關節，side 決定往哪邊彎 */
-export function joint(a, b, len, side) {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const d = Math.min(Math.hypot(dx, dy) || 0.001, len * 2);
-  const h = Math.sqrt(len * len - (d * d) / 4) * side;
-  const size = Math.hypot(dx, dy) || 0.001;
-  return [(a[0] + b[0]) / 2 - (dy / size) * h, (a[1] + b[1]) / 2 + (dx / size) * h];
-}
-
-const n = (v) => Math.round(v * 10) / 10;
-export const line = (points, cls, width) =>
-  `<polyline class="${cls}" stroke-width="${width}" points="${points.map((p) => `${n(p[0])},${n(p[1])}`).join(' ')}"/>`;
-export const pad = (a, b) => line([a, b], 'm-pad', 9);
-export const frame = (...points) => line(points, 'm-frame', 5);
-export const cable = (...points) => line(points, 'm-cable', 2);
-export const grip = (p, r = 5) => `<circle class="m-grip" cx="${n(p[0])}" cy="${n(p[1])}" r="${r}"/>`;
-const roller = (p) => `<circle class="m-pad-fill" cx="${n(p[0])}" cy="${n(p[1])}" r="7"/>`;
-export const FLOOR = line([[8, 191], [232, 191]], 'm-floor', 3);
-/** 配重片：被選到的部分跟著上升 */
-export const stack = (x, lift) => frame([x - 17, 188], [x - 17, 70], [x + 17, 70], [x + 17, 188]) +
-  [0, 1, 2, 3, 4, 5].map((i) =>
-    `<rect class="${i > 2 ? 'm-moving' : 'm-plate'}" x="${x - 13}" y="${n(180 - i * 8 - (i > 2 ? lift : 0))}" width="26" height="6.5"/>`).join('');
-
-/** 側面的人。hot 是主要出力的部位，會用亮色 */
-export function person({ hip, sh, hand, foot, knee, elbow, kneeSide = -1, elbowSide = 1, toe, hot = [] }) {
-  const k = knee ?? joint(hip, foot, LEN.leg, kneeSide);
-  const e = elbow ?? joint(sh, hand, LEN.arm, elbowSide);
-  const up = [(sh[0] - hip[0]) / LEN.torso, (sh[1] - hip[1]) / LEN.torso];
-  const cls = (part) => (hot.includes(part) ? 'm-hot' : 'm-body');
-  const tip = toe ?? [foot[0] + 13, foot[1] + 3];
-  return line([foot, tip], 'm-body', 8) + line([k, foot], cls('shin'), 11) + line([hip, k], cls('thigh'), 14) +
-    line([hip, sh], cls('torso'), 17) + (hot.includes('hip') ? `<circle class="m-hot-fill" cx="${n(hip[0])}" cy="${n(hip[1])}" r="10"/>` : '') +
-    `<circle class="m-head" cx="${n(sh[0] + up[0] * 20)}" cy="${n(sh[1] + up[1] * 20)}" r="11"/>` +
-    line([sh, e], cls('arm'), 9) + line([e, hand], cls('forearm'), 8);
-}
-export const seated = (x, back = 94) => {
-  const hip = [x, 140];
-  return { hip, sh: polar(hip, back, LEN.torso), foot: [x + 42, 182] };
-};
-export const seat = (x, back = 94) => {
-  const low = [x - 13, 143];
-  return frame([x + 8, 152], [x + 8, 190]) + pad([x - 8, 152], [x + 24, 152]) + pad(low, polar(low, back, 62));
-};
+// 場景是 t 的函式：t=0 是起始（放回），t=1 是出力到底。
+import { FLOOR, LEN, between, cable, frame, grip, line, mix, n, pad, person, polar, rad, roller, seat, seated, stack } from './figure.js';
+import { MORE_MACHINES, MORE_SCENES } from './machines-more.js';
 
 /** 從上往下看：手臂張開或合起（蝴蝶機） */
 function topView(deg, padY) {
@@ -232,7 +182,7 @@ export function motionAt(ms) {
   return { phase: 'rest', t: 0 };
 }
 
-export const drawMachine = (machine, t) => SCENES[machine.scene](t);
+export const drawMachine = (machine, t) => (SCENES[machine.scene] ?? MORE_SCENES[machine.scene])(t);
 
 /** 每台都適用 */
 export const GENERAL_CARE = [
@@ -242,87 +192,123 @@ export const GENERAL_CARE = [
 ];
 
 // ex 是記錄時用的動作名稱；out／back 是動畫旁的口令
-export const MACHINES = [
-  { id: 'leg-press', name: '腿推機', ex: '腿推', group: '腿和臀', scene: 'legPress', look: '斜躺，腳踩大踏板往上推', works: '大腿前側、臀部', out: '腳跟出力，推出去', back: '膝蓋彎，慢慢放回',
+const BASE_MACHINES = [
+  { id: 'leg-press', name: '腿推機', ex: '腿推', scene: 'legPress', look: '斜躺，腳踩大踏板往上推', works: '大腿前側、臀部', out: '腳跟出力，推出去', back: '膝蓋彎，慢慢放回',
     setup: ['椅背調到下背和臀部都能貼滿。', '雙腳與肩同寬，踩在踏板中間。'],
     steps: ['先把踏板推起一點，再打開兩側的安全卡榫。', '慢慢彎膝蓋，到大腿和小腿約 90 度。', '用腳跟和前腳掌一起推，膝蓋快伸直就停。', '做完把安全卡榫扣回去才放鬆。'],
     care: ['膝蓋不要完全打直鎖死。', '放太深會讓臀部離開椅墊、下背拱起，碰到就縮小幅度。', '膝蓋朝腳尖方向，不要往內夾。'] },
-  { id: 'hack-squat', name: '哈克深蹲機', ex: '哈克深蹲', group: '腿和臀', scene: 'hackSquat', look: '背靠斜板站著，肩膀頂墊子往下蹲', works: '大腿前側、臀部', out: '踩穩，站起來', back: '背貼墊，慢慢蹲下',
+  { id: 'hack-squat', name: '哈克深蹲機', ex: '哈克深蹲', scene: 'hackSquat', look: '背靠斜板站著，肩膀頂墊子往下蹲', works: '大腿前側、臀部', out: '踩穩，站起來', back: '背貼墊，慢慢蹲下',
     setup: ['肩膀頂好肩墊，整個背貼住背墊。', '腳與肩同寬，踩在踏板中間偏前。'],
     steps: ['站直，把安全把手轉開。', '慢慢往下蹲，到自己控制得住的深度。', '整個腳掌踩穩推起來，膝蓋不鎖死。', '做完站直，把安全把手轉回去。'],
     care: ['先確認安全擋的位置，萬一站不起來才有地方放。', '腳跟不要離開踏板。', '膝蓋朝腳尖方向，膝蓋會痛就蹲淺一點。'] },
-  { id: 'smith', name: '史密斯機', ex: '史密斯深蹲', group: '腿和臀', scene: 'smithSquat', look: '槓子固定在兩根直軌道上', works: '以深蹲為例：大腿、臀部', out: '踩穩，站起來', back: '屁股往後坐，慢慢蹲',
+  { id: 'smith', name: '史密斯機', ex: '史密斯深蹲', scene: 'smithSquat', look: '槓子固定在兩根直軌道上', works: '以深蹲為例：大腿、臀部', out: '踩穩，站起來', back: '屁股往後坐，慢慢蹲',
     setup: ['槓子高度調到肩膀下方一點。', '兩側安全擋調到比蹲到底再低一點點。'],
     steps: ['槓子放在上背的肌肉上，不要壓在脖子。', '腳站在槓子正下方稍微前面。', '站直後轉動手腕，把掛鉤轉開。', '往下蹲再站起來；做完轉回掛鉤，確認兩邊都掛好。'],
     care: ['開始前先練習一次怎麼把槓子掛回去。', '每台槓子本身的重量不同，先看機器標示再加槓片。', '軌道是固定的，姿勢卡卡的就調整腳的位置，不要硬做。'] },
-  { id: 'leg-extension', name: '腿伸展機', ex: '腿伸展', group: '腿和臀', scene: 'legExtension', look: '坐著，滾輪壓在小腿前面往上踢', works: '大腿前側', out: '小腿往上伸直', back: '慢慢放下',
+  { id: 'leg-extension', name: '腿伸展機', ex: '腿伸展', scene: 'legExtension', look: '坐著，滾輪壓在小腿前面往上踢', works: '大腿前側', out: '小腿往上伸直', back: '慢慢放下',
     setup: ['膝蓋對齊機器側邊的轉軸。', '滾輪調到腳踝上方，不要壓在腳背。', '背貼椅背，手握兩側把手。'],
     steps: ['小腿往上抬到接近伸直。', '在上面停一下，感覺大腿前側用力。', '用 2 到 3 秒慢慢放下，配重片不要碰撞。'],
     care: ['不要用甩的，也不要用力踢到鎖死。', '臀部離開椅子代表太重。', '膝蓋受過傷或會痛，先問過醫師或治療師。'] },
-  { id: 'leg-curl', name: '腿後勾機', ex: '腿後勾', group: '腿和臀', scene: 'legCurl', look: '滾輪在腳踝後面，往下、往後勾', works: '大腿後側', out: '腳跟往後勾', back: '慢慢伸直回去',
+  { id: 'leg-curl', name: '腿後勾機', ex: '腿後勾', scene: 'legCurl', look: '滾輪在腳踝後面，往下、往後勾', works: '大腿後側', out: '腳跟往後勾', back: '慢慢伸直回去',
     setup: ['膝蓋對齊機器側邊的轉軸。', '滾輪放在腳踝後方上面一點。', '坐姿的要把大腿上方的墊子壓好；趴姿的膝蓋要露出墊子外。'],
     steps: ['腳跟往臀部方向勾。', '勾到底停一下。', '用 2 到 3 秒慢慢回去，不要整個放掉。'],
     care: ['臀部不要離開墊子，下背不要拱起來。', '大腿後側容易抽筋，抽筋就停下來伸展。', '重量從輕的開始，這裡通常比前側弱。'] },
-  { id: 'hip-thrust', name: '臀推機', ex: '臀推', group: '腿和臀', scene: 'hipThrust', look: '上背靠墊，用臀部把墊子或帶子往上頂', works: '臀部、大腿後側', out: '夾臀，往上頂', back: '慢慢放下',
+  { id: 'hip-thrust', name: '臀推機', ex: '臀推', scene: 'hipThrust', look: '上背靠墊，用臀部把墊子或帶子往上頂', works: '臀部、大腿後側', out: '夾臀，往上頂', back: '慢慢放下',
     setup: ['上背（肩胛骨下緣）靠在墊子邊緣。', '墊子或帶子放在骨盆前面，不要壓在肚子。', '腳踩到頂起來時小腿約垂直地面。'],
     steps: ['腳跟踩穩，臀部往上頂到身體呈一直線。', '在上面夾緊停 1 秒。', '慢慢放下，臀部不要完全放鬆落地。'],
     care: ['頂到水平就好，不要腰往後仰。', '下巴微收，眼睛看前方。', '感覺都在腰，就降重量並收緊肚子。'] },
-  { id: 'hip-abduction', name: '髖外展機', ex: '髖外展', group: '腿和臀', scene: 'abduction', look: '坐著，墊子在膝蓋外側，往外打開', works: '臀部側邊', out: '膝蓋往外打開', back: '慢慢合起來',
+  { id: 'hip-abduction', name: '髖外展機', ex: '髖外展', scene: 'abduction', look: '坐著，墊子在膝蓋外側，往外打開', works: '臀部側邊', out: '膝蓋往外打開', back: '慢慢合起來',
     setup: ['坐到底，背貼椅背。', '墊子靠在膝蓋外側，起始位置兩腿靠近。'],
     steps: ['用臀部側邊的力量把膝蓋往外推。', '開到最大停一下。', '慢慢合起來，配重片不要碰撞。'],
     care: ['不要靠身體前後晃動借力。', '髖關節有夾到或刺痛感，就縮小打開的角度。'] },
-  { id: 'hip-adduction', name: '髖內收機', ex: '髖內收', group: '腿和臀', scene: 'adduction', look: '坐著，墊子在膝蓋內側，往內夾', works: '大腿內側', out: '膝蓋往內夾', back: '慢慢打開',
+  { id: 'hip-adduction', name: '髖內收機', ex: '髖內收', scene: 'adduction', look: '坐著，墊子在膝蓋內側，往內夾', works: '大腿內側', out: '膝蓋往內夾', back: '慢慢打開',
     setup: ['坐到底，背貼椅背。', '用側邊的把手調整張開的角度，大腿內側有一點緊就好。'],
     steps: ['大腿往內夾到墊子靠近。', '夾住停一下。', '慢慢打開回到起點。'],
     care: ['一開始角度不要開太大，大腿內側容易拉傷。', '回去的時候不要被重量彈開。'] },
-  { id: 'calf-raise', name: '提踵機', ex: '提踵', group: '腿和臀', scene: 'calfRaise', look: '面向機器站，肩膀頂墊子，前腳掌踩在台階上', works: '小腿', out: '踮腳到最高', back: '腳跟慢慢往下',
+  { id: 'calf-raise', name: '提踵機', ex: '提踵', scene: 'calfRaise', look: '面向機器站，肩膀頂墊子，前腳掌踩在台階上', works: '小腿', out: '踮腳到最高', back: '腳跟慢慢往下',
     setup: ['面向機器站進肩墊下面，雙手握住前面的把手。', '肩墊高度調到腳跟放低時，墊子仍壓在肩膀上。', '前腳掌踩在踏板邊緣，腳跟懸空。'],
     steps: ['踮起腳尖到最高，停 1 秒。', '慢慢放下，腳跟降到比踏板低一點。', '膝蓋保持微彎，全程不要彈。'],
     care: ['踏板要踩穩，鞋底濕滑先擦乾。', '跑步後小腿或阿基里斯腱在痛，這天先跳過。'] },
-  { id: 'chest-press', name: '坐姿胸推機', ex: '坐姿胸推', group: '胸、肩、手臂', scene: 'chestPress', look: '坐著，把手在胸前往前推', works: '胸、肩膀前側、手臂後側', out: '往前推出去', back: '慢慢收回胸前',
+  { id: 'chest-press', name: '坐姿胸推機', ex: '坐姿胸推', scene: 'chestPress', look: '坐著，把手在胸前往前推', works: '胸、肩膀前側、手臂後側', out: '往前推出去', back: '慢慢收回胸前',
     setup: ['調座椅高度，讓把手對齊胸口中間。', '背貼椅背，腳踩穩地面。'],
     steps: ['肩膀往後、往下收好，胸口挺起。', '往前推到手肘快伸直。', '慢慢收回到胸口兩側，配重片不要碰撞。'],
     care: ['手肘比肩膀低一點，不要抬到跟肩膀一樣高。', '肩膀不要往前聳。', '有腳踏板的機型，先用腳踩出把手再握。'] },
-  { id: 'shoulder-press', name: '肩推機', ex: '器械肩推', group: '胸、肩、手臂', scene: 'shoulderPress', look: '坐著，把手在肩膀旁往上推', works: '肩膀、手臂後側', out: '往上推', back: '慢慢放回肩旁',
+  { id: 'shoulder-press', name: '肩推機', ex: '器械肩推', scene: 'shoulderPress', look: '坐著，把手在肩膀旁往上推', works: '肩膀、手臂後側', out: '往上推', back: '慢慢放回肩旁',
     setup: ['調座椅高度，讓把手大約在肩膀到耳朵的高度。', '背貼椅背，肚子收緊。'],
     steps: ['手肘在把手正下方，稍微朝前。', '往上推到手肘快伸直。', '慢慢放回，到把手接近肩膀的高度。'],
     care: ['腰不要往後拱，拱起來代表太重。', '肩膀不要聳到耳朵旁。', '肩膀前面會夾痛，就把放下的幅度縮小。'] },
-  { id: 'pec-fly', name: '蝴蝶機（夾胸）', ex: '蝴蝶機夾胸', group: '胸、肩、手臂', scene: 'pecFly', look: '背靠墊子，手臂像抱大樹往前合（圖是從上往下看）', works: '胸', out: '往前合起來', back: '慢慢打開',
+  { id: 'pec-fly', name: '蝴蝶機（夾胸）', ex: '蝴蝶機夾胸', scene: 'pecFly', look: '背靠墊子，手臂像抱大樹往前合（圖是從上往下看）', works: '胸', out: '往前合起來', back: '慢慢打開',
     setup: ['調座椅高度，讓手和胸口差不多高。', '起始位置不要拉到身體後面太多。'],
     steps: ['手肘微彎，角度固定不變。', '像抱大樹一樣把手合到胸前，停一下。', '慢慢打開，到胸口有一點伸展就停。'],
     care: ['不要開到手肘在身體後面很遠，肩膀容易受傷。', '用胸口的力量，不要用手腕硬扳。'] },
-  { id: 'triceps', name: '繩索三頭下壓', ex: '三頭下壓', group: '胸、肩、手臂', scene: 'tricepPushdown', look: '站著，把上方的繩索或短槓往下壓', works: '手臂後側', out: '往下壓到伸直', back: '慢慢回到胸前',
+  { id: 'triceps', name: '繩索三頭下壓', ex: '三頭下壓', like: /(滑輪|繩索|纜繩).*三頭/, scene: 'tricepPushdown', look: '站著，把上方的繩索或短槓往下壓', works: '手臂後側', out: '往下壓到伸直', back: '慢慢回到胸前',
     setup: ['滑輪調到比頭高的位置。', '站近一點，身體微微前傾。'],
     steps: ['手肘夾在身體兩側，固定不動。', '往下壓到手臂伸直，停一下。', '慢慢回到前臂比水平高一點。'],
     care: ['手肘往外飄或身體往下壓，代表太重。', '手腕保持直的，不要往後折。'] },
-  { id: 'lat-pulldown', name: '滑輪下拉機', ex: '滑輪下拉', group: '背', scene: 'latPulldown', look: '坐著，把上方的長槓往下拉', works: '背部兩側、手臂前側', out: '往下拉到上胸', back: '慢慢放回上面',
+  { id: 'lat-pulldown', name: '滑輪下拉機', ex: '滑輪下拉', scene: 'latPulldown', look: '坐著，把上方的長槓往下拉', works: '背部兩側、手臂前側', out: '往下拉到上胸', back: '慢慢放回上面',
     setup: ['大腿墊調到剛好壓住大腿。', '雙手比肩膀寬一點握住槓子，再坐下。'],
     steps: ['胸口挺起，身體微微後仰。', '先把肩膀往下沉，再用手肘帶著往下拉。', '拉到鎖骨下方，停一下，再慢慢放回。'],
     care: ['拉到胸前，不要拉到脖子後面。', '不要大力往後躺來借力。', '做完站起來把槓子送回去，不要直接放手。'] },
-  { id: 'seated-row', name: '坐姿划船機', ex: '坐姿划船', group: '背', scene: 'seatedRow', look: '坐著，把前方的把手往肚子拉', works: '中背、背部兩側、手臂前側', out: '往肚子拉', back: '慢慢伸直手臂',
+  { id: 'seated-row', name: '坐姿划船機', ex: '坐姿划船', scene: 'seatedRow', look: '坐著，把前方的把手往肚子拉', works: '中背、背部兩側、手臂前側', out: '往肚子拉', back: '慢慢伸直手臂',
     setup: ['腳踩穩踏板，膝蓋微彎。', '有胸墊的機型，調到手臂伸直剛好握到把手。'],
     steps: ['背打直坐正。', '手肘往後拉，把手靠近肚臍上方。', '夾住肩胛骨停一下，再慢慢伸直手臂。'],
     care: ['身體不要前後大幅搖晃。', '伸直時下背不要駝。', '拿把手時用腿往前靠，不要彎腰硬拉。'] },
-  { id: 'assisted-pullup', name: '輔助引體向上機', ex: '輔助引體向上', group: '背', scene: 'assistedPullUp', look: '跪在會上下移動的墊子上拉單槓', works: '背部兩側、手臂前側', out: '胸口往上拉', back: '慢慢往下降',
+  { id: 'assisted-pullup', name: '輔助引體向上機', ex: '輔助引體向上', scene: 'assistedPullUp', look: '跪在會上下移動的墊子上拉單槓', works: '背部兩側、手臂前側', out: '胸口往上拉', back: '慢慢往下降',
     setup: ['這台的重量是幫忙的力量：重量越重，做起來越輕鬆。', '第一次選自己體重的一半左右，或更重。'],
     steps: ['先握好把手，再一腳一腳跪上墊子。', '肩膀往下沉，把胸口往上帶。', '下巴接近把手，再慢慢下降到手臂伸直。'],
     care: ['下來時手先握緊，一腳踩回踏階，再換另一腳。', '膝蓋不要突然離開墊子，墊子會彈上來。'],
     note: '記錄的重量是輔助重量，數字變小才是進步。' },
-  { id: 'rear-fly', name: '反向飛鳥機', ex: '反向飛鳥', group: '背', scene: 'rearFly', look: '面向墊子，手臂往兩側打開（圖是從上往下看）', works: '肩膀後側、上背', out: '往兩側打開', back: '慢慢回到前面',
+  { id: 'rear-fly', name: '反向飛鳥機', ex: '反向飛鳥', scene: 'rearFly', look: '面向墊子，手臂往兩側打開（圖是從上往下看）', works: '肩膀後側、上背', out: '往兩側打開', back: '慢慢回到前面',
     setup: ['胸口貼著墊子坐。', '調座椅高度，讓手和肩膀差不多高。'],
     steps: ['手肘微彎，角度固定。', '往兩側打開到和身體同一平面，停一下。', '慢慢回到前面。'],
     care: ['肩膀不要聳起來。', '這裡的肌肉比較小，重量輕一點，不要用甩的。'] },
-  { id: 'ab-crunch', name: '腹部捲腹機', ex: '器械捲腹', group: '核心', scene: 'abCrunch', look: '坐著握住頭旁的把手，身體往前捲', works: '腹部', out: '肚子用力，往前捲', back: '慢慢回正',
+  { id: 'ab-crunch', name: '腹部捲腹機', ex: '器械捲腹', scene: 'abCrunch', look: '坐著握住頭旁的把手，身體往前捲', works: '腹部', out: '肚子用力，往前捲', back: '慢慢回正',
     setup: ['調座椅高度，讓轉軸大約在肚子旁邊。', '腳勾好或踩穩。'],
     steps: ['把肋骨往骨盆方向捲。', '捲到肚子最緊，停一下。', '慢慢回正，不要整個放鬆。'],
     care: ['用肚子捲，不要用手把把手往下拉。', '下背會痛或有椎間盤問題，先不要用這台。'] },
-  { id: 'back-extension', name: '背部伸展椅', ex: '背部伸展', group: '核心', scene: 'backExtension', look: '斜趴，腳跟卡住，上半身往下再抬起', works: '下背、臀部、大腿後側', out: '抬到一直線', back: '慢慢往下彎',
+  { id: 'back-extension', name: '背部伸展椅', ex: '背部伸展', scene: 'backExtension', look: '斜趴，腳跟卡住，上半身往下再抬起', works: '下背、臀部、大腿後側', out: '抬到一直線', back: '慢慢往下彎',
     setup: ['墊子上緣調到骨盆下面，讓髖部可以彎。', '腳跟卡好，腳掌踩穩。'],
     steps: ['雙手抱胸，背打直。', '從髖部往下彎，到大腿後側有點緊。', '用臀部的力量抬起來，到身體呈一直線就停。'],
     care: ['不要抬超過一直線，腰不要往後仰。', '徒手做得穩再考慮加重量。', '頭暈就停一下再慢慢下來。'],
     note: '沒有加重量時，重量填 0 就好。' },
 ];
+
+/** 部位 → 動作 → 不同姿勢或機型。第一個是最常見的，當作這個動作的代表圖；最後是同類的自由重量動作 */
+export const FAMILIES = [
+  ['腿', '腿推', { 'leg-press': '斜躺', 'leg-press-seated': '坐姿' }],
+  ['腿', '深蹲機', { 'hack-squat': '斜背靠墊', smith: '直立扛槓' }, ['槓鈴深蹲', '酒杯深蹲', '保加利亞分腿蹲']],
+  ['腿', '腿伸展', { 'leg-extension': '坐姿' }],
+  ['腿', '腿後勾', { 'leg-curl': '坐姿', 'leg-curl-prone': '趴姿', 'leg-curl-standing': '站姿' }],
+  ['腿', '提踵', { 'calf-raise': '站姿', 'calf-seated': '坐姿', 'calf-press': '斜躺' }],
+  ['臀', '臀推', { 'hip-thrust': '靠背' }],
+  ['臀', '後踢腿', { 'kickback-machine': '站姿踩板', 'kickback-cable': '站姿滑輪' }],
+  ['臀', '髖外展', { 'hip-abduction': '坐姿', 'abduction-cable': '站姿滑輪' }],
+  ['臀', '髖內收', { 'hip-adduction': '坐姿' }],
+  ['胸', '胸推', { 'chest-press': '坐姿平推', 'chest-incline': '坐姿斜上', 'chest-decline': '坐姿斜下', 'chest-lying': '躺姿', 'smith-bench': '躺姿史密斯' }, ['槓鈴臥推', '上斜槓鈴臥推', '啞鈴臥推', '伏地挺身']],
+  ['胸', '夾胸', { 'pec-fly': '坐姿', 'cable-fly': '站姿滑輪' }, ['啞鈴飛鳥']],
+  ['胸', '雙槓撐體', { 'assisted-dip': '跪姿輔助' }, ['雙槓撐體']],
+  ['背', '下拉', { 'lat-pulldown': '坐姿寬握', 'pulldown-close': '坐姿窄握', 'pulldown-lever': '坐姿掛片', 'straight-arm': '站姿直臂' }],
+  ['背', '划船', { 'seated-row': '坐姿滑輪', 'row-chest': '坐姿靠胸', 'tbar-standing': '站姿 T 槓', 'tbar-prone': '趴姿 T 槓' }, ['槓鈴划船', '啞鈴划船']],
+  ['背', '引體向上', { 'assisted-pullup': '跪姿輔助' }, ['引體向上']],
+  ['背', '背部伸展', { 'back-extension': '斜趴', 'back-extension-flat': '平趴', 'back-extension-seated': '坐姿' }],
+  ['肩', '肩推', { 'shoulder-press': '坐姿', 'shoulder-standing': '站姿', 'smith-shoulder': '坐姿史密斯' }, ['槓鈴肩推', '啞鈴肩推']],
+  ['肩', '側平舉', { 'lateral-machine': '坐姿', 'lateral-cable': '站姿滑輪' }, ['側平舉']],
+  ['肩', '後肩', { 'rear-fly': '坐姿', 'face-pull': '站姿滑輪' }],
+  ['手臂', '三頭（手臂後側）', { triceps: '站姿下壓', 'triceps-overhead': '站姿過頭', 'triceps-dip': '坐姿下推' }, ['窄握臥推']],
+  ['手臂', '二頭（手臂前側）', { preacher: '坐姿靠墊', 'curl-cable': '站姿滑輪' }, ['啞鈴彎舉', '槓鈴彎舉']],
+  ['核心', '捲腹', { 'ab-crunch': '坐姿', 'crunch-cable': '跪姿滑輪' }, ['捲腹', '健腹輪']],
+  ['核心', '舉腿', { 'captain-chair': '撐體' }, ['懸垂舉腿']],
+  ['核心', '轉體', { rotary: '坐姿' }],
+].map(([group, name, kinds, free = []]) => ({ group, name, kinds, free, ids: Object.keys(kinds) }));
+
+/** kind 是同一個動作裡的哪一種；part 是記錄時的分類 */
+export const MACHINES = FAMILIES.flatMap((family) => family.ids.map((id) => ({
+  ...[...BASE_MACHINES, ...MORE_MACHINES].find((m) => m.id === id),
+  family, kind: family.kinds[id], part: family.group === '臀' ? '腿' : family.group,
+})));
 export const machineFor = (ex) => MACHINES.find((m) => m.ex === ex);
+export const familyFor = (ex) => machineFor(ex)?.family ?? FAMILIES.find((f) => f.free.includes(ex));
+export const machinesIn = (family) => MACHINES.filter((m) => m.family === family);
 
 export const machineQuestion = () => `這是我在健身房拍的器械，我不知道怎麼用。請用繁體中文告訴我：
 1. 這是什麼器械？練哪裡？

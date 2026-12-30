@@ -45,9 +45,12 @@
         <label>動作<select id="lift-ex"></select></label>
         <div class="field"><span id="lift-date-label">日期</span><button type="button" id="lift-date-open" class="date-open" data-cal="lift" data-for="lift-date" aria-labelledby="lift-date-label lift-date-open"></button><input id="lift-date" type="hidden"></div>
       </div>
-      <button type="button" id="ex-edit">編輯這個動作</button>
-      <button type="button" id="machine-open" hidden></button>
-      <button type="button" id="organize-open" hidden></button>
+      <div id="ex-links">
+        <button type="button" id="ex-edit">編輯這個動作</button>
+        <button type="button" id="machine-open" hidden></button>
+        <button type="button" id="machine-swap" hidden></button>
+        <button type="button" id="organize-open" hidden></button>
+      </div>
       <button type="button" id="move" hidden>
         <svg id="move-svg" class="motion" viewBox="0 0 240 200" aria-hidden="true"></svg>
         <span><b id="move-cue"></b><small id="move-works"></small><span id="move-play"></span></span>
@@ -349,7 +352,7 @@
 
 <dialog id="machine-dialog" aria-labelledby="machine-title">
   <div class="sheet">
-    <button type="button" id="machine-back" hidden>‹ 看所有器械</button>
+    <button type="button" id="machine-back" hidden></button>
     <h2 id="machine-title" tabindex="-1"></h2>
     <div id="machine-pick">
       <p id="machine-hint" class="soft"></p>
