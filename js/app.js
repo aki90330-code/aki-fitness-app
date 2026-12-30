@@ -1,6 +1,8 @@
 import * as L from './lib.js';
 import * as X from './exercises.js';
 import { initMachines, showMachineLink } from './machine-guide.js';
+import { NO_PICTURE, PICTURES, pictureFor } from './moves.js';
+import { initMoveView, showMove } from './move-view.js';
 import { initOrganize, openOrganize } from './organize.js';
 import { initInfo, renderInfo } from './body.js';
 import { initCalendar, showDates } from './calendar.js';
@@ -109,6 +111,8 @@ function openExercise(name) {
   $('ex-text').value = name ?? '';
   const group = name === null ? '' : X.groupOf(data, name);
   $('ex-group').value = group === X.HIDDEN ? X.homeGroup(name) : group;
+  $('ex-pic-box').hidden = name !== null && X.BAR_LIFTS.has(X.originOf(data, name)); // 槓鈴動作顯示槓片
+  $('ex-pic').value = name === null ? '' : X.pictureChoice(data, name);
   $('ex-error').textContent = '';
   $('ex-remove').hidden = $('ex-note').hidden = name === null;
   if (name !== null) $('ex-remove').textContent = X.onlyHides(data, name) ? '從清單隱藏（紀錄會留著）' : '刪除這個動作';
@@ -118,6 +122,7 @@ function openExercise(name) {
 function saveExercise() {
   const name = $('ex-text').value.replace(/\s+/g, ' ').trim();
   const group = $('ex-group').value;
+  const picture = $('ex-pic').value;
   if (!name) return;
   if (editingEx !== null) {
     if (name !== editingEx && !X.canRename(data, editingEx, name)) {
@@ -125,7 +130,10 @@ function saveExercise() {
       return;
     }
     const old = editingEx;
-    const saved = commit((d) => { name === old ? X.setGroup(d, name, group) : X.renameExercise(d, old, name, group); });
+    const saved = commit((d) => {
+      name === old ? X.setGroup(d, name, group) : X.renameExercise(d, old, name, group);
+      X.setPicture(d, name, picture);
+    });
     $('ex-dialog').close(); // 沒存成功時，提示才看得到
     if (!saved) return;
     if (currentEx === old) {
@@ -143,8 +151,9 @@ function saveExercise() {
   const change = (d) => {
     if (!known) d.customExercises.push(name);
     if (group || hidden) X.setGroup(d, name, group || X.homeGroup(name));
+    if (picture) X.setPicture(d, name, picture);
   };
-  if ((known && !group && !hidden) || commit(change)) {
+  if ((known && !group && !hidden && !picture) || commit(change)) {
     $('ex-dialog').close();
     selectExercise(name);
   }
@@ -161,18 +170,23 @@ function dropExercise(name) {
 function removeEditing() {
   const name = editingEx;
   const { customExercises, customGroups } = data;
+  const picture = X.pictureChoice(data, name);
   const hides = X.onlyHides(data, name);
   $('ex-dialog').close();
   if (dropExercise(name)) toast(hides ? `已隱藏「${name}」` : `已刪除「${name}」`, () => {
     if (commit((d) => {
       if (customExercises.includes(name) && !d.customExercises.includes(name)) d.customExercises.push(name);
       X.setGroup(d, name, Object.hasOwn(customGroups, name) ? customGroups[name] : X.homeGroup(name));
+      X.setPicture(d, name, picture);
     })) selectExercise(name);
   });
 }
 
 const firstVisible = () => [...$('lift-ex').options].map((o) => o.value).find((n) => visibleNames().includes(n));
-const linkMachine = () => showMachineLink(X.originOf(data, currentEx), currentEx);
+function linkMachine() {
+  showMachineLink(X.originOf(data, currentEx), currentEx);
+  showMove(pictureFor(data, currentEx));
+}
 
 let currentEx = '槓鈴深蹲';
 let unit = 'kg';
@@ -799,6 +813,9 @@ initRunAi({ data: () => data, commit, toast });
 initPlan({ data: () => data, date: () => $('lift-date').value, commit, toast, onUse: usePlan });
 render();
 for (const g of X.GROUPS) $('ex-group').add(new Option(g, g));
+$('ex-pic').innerHTML = `<option value="">自動</option><option value="${NO_PICTURE}">${NO_PICTURE}</option>` + X.GROUPS.map((g) =>
+  `<optgroup label="${g}">${PICTURES.filter((p) => p.group === g).map((p) => `<option>${p.ex}</option>`).join('')}</optgroup>`).join('');
+initMoveView();
 $('organize-open').addEventListener('click', openOrganize);
 initOrganize({
   // 內建動作太多，拖曳畫面只列自訂的和已隱藏的；其他用「編輯這個動作」改

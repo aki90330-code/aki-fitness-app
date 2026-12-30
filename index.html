@@ -48,6 +48,10 @@
       <button type="button" id="ex-edit">編輯這個動作</button>
       <button type="button" id="machine-open" hidden></button>
       <button type="button" id="organize-open" hidden></button>
+      <button type="button" id="move" hidden>
+        <svg id="move-svg" class="motion" viewBox="0 0 240 200" aria-hidden="true"></svg>
+        <span><b id="move-cue"></b><small id="move-works"></small><span id="move-play"></span></span>
+      </button>
       <figure id="barbell" hidden><svg id="barbell-svg" viewBox="0 0 360 96" role="img"></svg><figcaption id="barbell-text"></figcaption></figure>
       <div class="dials">
         <div class="dial">
@@ -293,6 +297,7 @@
     <h2 id="ex-title">新增動作</h2>
     <label>動作<textarea id="ex-text" rows="1" maxlength="60" enterkeyhint="done" required></textarea></label>
     <label id="ex-group-box">分類<select id="ex-group"><option value="">先不分類</option></select></label>
+    <label id="ex-pic-box">示範圖<select id="ex-pic"></select></label>
     <p id="ex-note" class="soft">改名後，以前的紀錄會跟著改。</p>
     <p id="ex-error" role="alert"></p>
     <div class="row"><button type="button" id="ex-cancel" class="go quiet">取消</button><button id="ex-save" class="go">新增</button></div>

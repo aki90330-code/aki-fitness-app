@@ -32,6 +32,7 @@ export const BODYWEIGHT = new Set(EXERCISES.flatMap((g) => g.items).filter((i) =
 export const HIDDEN = '已隱藏';
 export const GROUPS = EXERCISES.map((g) => g.group);
 const ORIGIN = '原名:';
+const PICTURE = '圖:'; // 「圖:動作」→ 示範圖用哪個動作的；沒有這筆就自動選
 const HOME = new Map(EXERCISES.flatMap((g) => g.items.map((i) => [i.name, g.group])));
 export const isBuiltIn = (name) => HOME.has(name);
 
@@ -62,6 +63,13 @@ export function setGroup(data, name, group) {
   data.customGroups = Object.fromEntries([...Object.entries(data.customGroups).filter(([n]) => n !== name), [name, group]]);
 }
 
+/** 自己選的示範圖；空字串是自動 */
+export const pictureChoice = (data, name) => (Object.hasOwn(data.customGroups, PICTURE + name) ? data.customGroups[PICTURE + name] : '');
+export function setPicture(data, name, choice) {
+  if (choice) setGroup(data, PICTURE + name, choice);
+  else data.customGroups = Object.fromEntries(Object.entries(data.customGroups).filter(([n]) => n !== PICTURE + name));
+}
+
 /** 改回內建動作原本的名字可以；和其他動作同名就不行，避免兩個動作的紀錄混在一起 */
 export const canRename = (data, from, to) => !exerciseNames(data).includes(to) ||
   (originOf(data, from) === to && groupOf(data, to) === HIDDEN && !data.sets.some((s) => s.ex === to) && !planned(data).includes(to));
@@ -69,13 +77,15 @@ export const canRename = (data, from, to) => !exerciseNames(data).includes(to) |
 /** 改名，以前的紀錄和菜單一起改 */
 export function renameExercise(data, from, to, group) {
   const origin = originOf(data, from);
+  const picture = pictureChoice(data, from);
   for (const x of [...data.sets, ...data.plans.flatMap((p) => p.items)]) if (x.ex === from) x.ex = to;
   data.customExercises = data.customExercises.filter((n) => n !== from && n !== to);
   if (!isBuiltIn(to)) data.customExercises.push(to);
-  data.customGroups = Object.fromEntries(Object.entries(data.customGroups).filter(([n]) => n !== from && n !== ORIGIN + from));
+  data.customGroups = Object.fromEntries(Object.entries(data.customGroups).filter(([n]) => n !== from && n !== ORIGIN + from && n !== PICTURE + from));
   if (isBuiltIn(from)) setGroup(data, from, HIDDEN);
   setGroup(data, to, group);
   if (isBuiltIn(origin) && !isBuiltIn(to)) setGroup(data, ORIGIN + to, origin);
+  setPicture(data, to, picture);
 }
 
 /** 有紀錄、排在菜單裡的或內建的只是隱藏；沒有紀錄的自訂動作就直接刪掉 */
@@ -83,5 +93,5 @@ export const onlyHides = (data, name) => isBuiltIn(originOf(data, name)) || data
 export function removeExercise(data, name) {
   if (onlyHides(data, name)) return setGroup(data, name, HIDDEN);
   data.customExercises = data.customExercises.filter((n) => n !== name);
-  data.customGroups = Object.fromEntries(Object.entries(data.customGroups).filter(([n]) => n !== name));
+  data.customGroups = Object.fromEntries(Object.entries(data.customGroups).filter(([n]) => n !== name && n !== PICTURE + name));
 }
