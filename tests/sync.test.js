@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyData } from '../js/lib.js';
+import { Db } from '../server/db.js';
+import { Records } from '../server/records.js';
 import { applyChanges, checkChanges, fingerprint, keyOf, localChanges, toRecords } from '../js/sync.js';
 
 const set = (id, reps = 5) => ({ id, date: '2026-01-02', ex: '槓鈴深蹲', kg: 100, reps });
@@ -42,4 +44,16 @@ test('不合格的內容整批拒絕', () => {
     [{ kind: 'set', id: 'a', value: { ...set('a'), reps: -1 } }], [{ kind: 'group', id: 'g', value: { a: 1 } }], [{ kind: 'custom', id: 'x'.repeat(61), value: true }],
   ];
   for (const changes of bad) assert.throws(() => checkChanges(changes), undefined, JSON.stringify(changes));
+});
+
+test('有氧紀錄：照片不上傳；舊版 app 拿不到，更新後從頭拿就有', () => {
+  const d = { ...emptyData(), cardio: [{ id: 'c', date: '2026-01-02', type: 'stairs', sec: 1200, floors: 80, photo: 'p' }] };
+  const changes = localChanges(toRecords(d), {});
+  assert.doesNotThrow(() => checkChanges(changes));
+  assert.equal(changes[0].value.photo, undefined);
+  const records = new Records(new Db(':memory:'));
+  assert.equal(records.sync({ since: 0, changes }).cardio, true);
+  assert.deepEqual(records.sync({ since: 0, changes: [] }).changes, []);
+  assert.equal(records.sync({ since: 0, cardio: true, changes: [] }).changes[0].value.floors, 80);
+  assert.equal(records.all().data.cardio.length, 1);
 });

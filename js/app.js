@@ -8,6 +8,7 @@ import { initInfo, renderInfo } from './body.js';
 import { initCalendar, showDates } from './calendar.js';
 import { initCloud, cloudChanged } from './cloud.js';
 import { initRunAi } from './run-ai.js';
+import { initCardio, linkPhoto, showCardio } from './cardio.js';
 import { initPlan, renderPlan } from './plan.js';
 import { initRest, startRest, stopRest } from './rest.js';
 import { load, update, onExternalChange, newId } from './store.js';
@@ -16,7 +17,7 @@ const $ = (id) => document.getElementById(id);
 const esc = L.escapeHtml;
 const NEW_EXERCISE = '__new__';
 const ORGANIZE = '__organize__';
-const TABS = { lift: '重訓', run: '跑步', weight: '個人資訊', log: '歷史', backup: '備份' };
+const TABS = { lift: '重訓', run: '跑步及有氧', weight: '個人資訊', log: '歷史', backup: '備份' };
 const PAGE = 60;
 
 let data = L.emptyData();
@@ -454,11 +455,13 @@ const runLine = (r) => `${L.formatKm(r.km)} km・${L.formatDuration(r.sec)}・${
 const moreButton = (kind) => `<button class="go quiet more" data-more="${kind}">顯示更多</button>`;
 
 function renderRuns() {
-  const runs = sortedRuns();
-  $('run-list').innerHTML = runs.slice(0, runLimit).map((r) => itemRow('runs', r, runLine(r), esc(
-    [L.formatDate(r.date), r.start?.slice(11, 16), r.hr ? `心率 ${r.hr}` : '', r.title].filter(Boolean).join('・'),
-  ), 'run')).join('') + (runs.length > runLimit ? moreButton('run') : '') ||
-    '<p class="empty">還沒有跑步紀錄。從 Garmin 匯入，或手動新增一筆。</p>';
+  // 有氧沒有開始時間，排在同一天的跑步後面
+  const all = [...sortedRuns(), ...[...data.cardio].reverse()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  $('run-list').innerHTML = all.slice(0, runLimit).map((x) => (x.type
+    ? itemRow('cardio', x, L.cardioLine(x), [L.formatDate(x.date), L.cardioDetail(x)].filter(Boolean).join('・'), 'cardio')
+    : itemRow('runs', x, runLine(x), esc([L.formatDate(x.date), x.start?.slice(11, 16), x.hr ? `心率 ${x.hr}` : '', x.title].filter(Boolean).join('・')), 'run')
+  )).join('') + (all.length > runLimit ? moreButton('run') : '') ||
+    '<p class="empty">還沒有紀錄。拍有氧機的結束畫面、從 Garmin 匯入，或手動新增一筆。</p>';
 }
 
 const lapForm = (l) => {
@@ -470,7 +473,7 @@ function showRun(id) {
   const r = data.runs.find((x) => x.id === id);
   if (!r) return;
   $('run-title').textContent = r.title || '跑步';
-  $('run-when').textContent = [L.formatDate(r.date), r.start?.slice(11, 16), { garmin: 'Garmin', ai: 'AI 讀取' }[r.src] ?? '手動新增'].filter(Boolean).join('・');
+  $('run-when').textContent = [L.formatDate(r.date), r.start?.slice(11, 16), { garmin: 'Garmin', ai: 'AI 讀取', machine: '有氧機' }[r.src] ?? '手動新增'].filter(Boolean).join('・');
   const stat = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
   $('run-stats').innerHTML = stat('距離', `${L.formatKm(r.km)} km`) + stat('時間', L.formatDuration(r.sec)) +
     stat('平均配速', L.formatPace(r.sec, r.km)) + stat('平均心率', r.hr ? `${r.hr} bpm` : '–');
@@ -483,11 +486,12 @@ function showRun(id) {
       `<small>${L.formatKm(l.km)} km${l.hr ? `<br>心率 ${l.hr}` : ''}</small>${lapForm(l)}</li>`).join('')}</ol>`
     : `<p class="soft">${r.src === 'garmin'
       ? '沒有每圈數據。CSV 只有整趟的數據；在 Garmin Connect 打開這次跑步、匯出 TCX 再匯入，就會補到這一筆。'
-      : `${r.src === 'ai' ? 'AI 讀取' : '手動新增'}的跑步沒有每圈數據。匯入同一次跑步的 Garmin 檔案，就會補上。`}</p>`;
+      : `${{ ai: 'AI 讀取', machine: '有氧機' }[r.src] ?? '手動新增'}的跑步沒有每圈數據。匯入同一次跑步的 Garmin 檔案，就會補上。`}</p>`;
 
   const extra = r.extra ?? [];
   $('run-extra').innerHTML = extra.length
-    ? `<h3>Garmin 其他數據</h3><dl class="extra">${extra.map(([k, v]) => stat(r.ai?.includes(k) ? `${k}（AI）` : k, v)).join('')}</dl>` : '';
+    ? `<h3>${r.src === 'machine' ? '' : 'Garmin '}其他數據</h3><dl class="extra">${extra.map(([k, v]) => stat(r.ai?.includes(k) ? `${k}（AI）` : k, v)).join('')}</dl>` : '';
+  linkPhoto(r);
   $('run-dialog').showModal();
   $('run-dialog').scrollTop = 0;
 }
@@ -545,15 +549,17 @@ function renderLog() {
   const sets = groupBy(data.sets, 'date');
   const runs = groupBy(sortedRuns(), 'date');
   const weights = groupBy(data.weights, 'date');
-  const days = [...new Set([...sets.keys(), ...runs.keys(), ...weights.keys()])].sort().reverse();
+  const cardio = groupBy(data.cardio, 'date');
+  const days = [...new Set([...sets.keys(), ...runs.keys(), ...cardio.keys(), ...weights.keys()])].sort().reverse();
   $('log-list').innerHTML = days.slice(0, logLimit).map((day) => {
     const lifts = [...groupBy(sets.get(day) ?? [], 'ex')].map(([ex, list]) =>
       `<p><b>${esc(ex)}</b>　${L.formatSets(list)}</p>`);
     const weighed = (weights.get(day) ?? []).map((w) => `<p><b>體重</b>　${L.formatBody(w)}</p>`);
     const ran = (runs.get(day) ?? []).map((r) => `<button class="open" data-run="${esc(r.id)}"><b>跑步</b>　${runLine(r)}</button>`);
-    return `<div class="log-day"><h2>${L.formatDate(day)}</h2>${[...weighed, ...ran, ...lifts].join('')}</div>`;
+    const machines = (cardio.get(day) ?? []).map((c) => `<button class="open" data-cardio="${esc(c.id)}"><b>有氧</b>　${[L.cardioLine(c), L.cardioDetail(c)].filter(Boolean).join('・')}</button>`);
+    return `<div class="log-day"><h2>${L.formatDate(day)}</h2>${[...weighed, ...ran, ...machines, ...lifts].join('')}</div>`;
   }).join('') + (days.length > logLimit ? moreButton('log') : '') ||
-    '<p class="empty" style="padding-top:20px">記錄重訓、跑步或體重後，每天的內容會排在這裡。</p>';
+    '<p class="empty" style="padding-top:20px">記錄重訓、跑步、有氧或體重後，每天的內容會排在這裡。</p>';
 }
 
 function renderSummary() {
@@ -562,9 +568,10 @@ function renderSummary() {
   const inWeek = (x) => x.date >= from && x.date <= to;
   const liftDays = new Set(data.sets.filter(inWeek).map((s) => s.date)).size;
   const km = data.runs.filter(inWeek).reduce((sum, r) => sum + r.km, 0);
-  $('week').innerHTML = `<span>本週重訓 ${liftDays} 天，</span><span>跑步 ${L.formatKm(km)} km</span>`;
+  const minutes = Math.round(data.cardio.filter(inWeek).reduce((sum, c) => sum + c.sec, 0) / 60);
+  $('week').innerHTML = `<span>本週重訓 ${liftDays} 天，</span><span>跑步 ${L.formatKm(km)} km${minutes ? `，</span><span>有氧 ${minutes} 分` : ''}</span>`;
   $('backup-status').textContent =
-    `目前有 ${data.sets.length} 組重訓、${data.runs.length} 筆跑步、${data.weights.length} 筆體重。` +
+    `目前有 ${data.sets.length} 組重訓、${data.runs.length} 筆跑步、${data.cardio.length} 筆有氧、${data.weights.length} 筆體重。` +
     (data.lastBackup ? `上次備份：${L.formatDate(data.lastBackup)}。` : '還沒有備份過。');
 }
 
@@ -594,7 +601,7 @@ async function restoreBackup(file) {
     const backup = L.parseBackup(await file.text());
     let result;
     if (commit((d) => { result = L.mergeBackup(d, backup); return result.data; })) {
-      toast(`已補上 ${result.sets} 組重訓、${result.runs} 筆跑步、${result.weights} 筆體重`);
+      toast(`已補上 ${result.sets} 組重訓、${result.runs} 筆跑步、${result.cardio} 筆有氧、${result.weights} 筆體重`);
     }
   } catch (err) {
     toast(`沒有還原：${err.message}`);
@@ -668,6 +675,7 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   if (b.dataset.del) remove(b.dataset.del, b.dataset.id);
   if (b.dataset.run) showRun(b.dataset.run);
+  if (b.dataset.cardio) showCardio(b.dataset.cardio);
   if (b.dataset.edit) editSet(b.dataset.edit);
   if (b.dataset.more === 'run') { runLimit += PAGE; renderRuns(); }
   if (b.dataset.more === 'log') { logLimit += PAGE; renderLog(); }
@@ -891,6 +899,7 @@ initOrganize({
 initMachines({ onUse: useMachine, nameOf: machineName });
 selectExercise(X.groupOf(data, currentEx) === X.HIDDEN ? firstVisible() ?? currentEx : currentEx);
 initRest();
+initCardio({ data: () => data, commit, toast });
 if (loaded) initCloud({ data: () => data, commit, toast });
 
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;

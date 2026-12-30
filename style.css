@@ -74,7 +74,7 @@ ol{margin:0 0 12px;padding-left:1.4em}
 #run-pace{margin:14px 0;font-size:22px;font-weight:800}
 .note{margin:0;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
 
-nav{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);padding:0 max(8px,calc(50vw - 300px)) env(safe-area-inset-bottom,0px)}
+nav{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr) minmax(0,5fr) minmax(0,4fr) minmax(0,4fr);background:var(--bg);border-top:1px solid var(--line);padding:0 max(8px,calc(50vw - 300px)) env(safe-area-inset-bottom,0px)}
 nav button{min-height:60px;border:0;border-top:4px solid transparent;background:none;color:var(--soft);font-weight:600}
 #weight-due{display:inline-block;width:9px;height:9px;margin-left:4px;border-radius:50%;background:var(--track);vertical-align:super}
 #weight-due span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -204,7 +204,7 @@ nav button{position:relative;padding:0;font-size:15px;white-space:nowrap}
 #body-more{border-top:0;margin-top:6px}
 #body-more .pair{margin-top:0}
 #weight-form #body-shoot,#body-photo .go{margin-top:10px}
-#body-zoom{display:block;width:100%;padding:0 0 8px;border:0;border-radius:10px;overflow:hidden;background:var(--floor);color:#fff;font-size:14px;font-weight:600}
+#body-zoom,.shot{display:block;width:100%;padding:0 0 8px;border:0;border-radius:10px;overflow:hidden;background:var(--floor);color:#fff;font-size:14px;font-weight:600}
 #body-img{display:block;width:100%;max-height:320px;object-fit:contain;margin-bottom:6px}
 #body-photo .soft{margin:10px 0 0}
 .part{margin-top:32px}
@@ -268,3 +268,11 @@ nav button{position:relative;padding:0;font-size:15px;white-space:nowrap}
 #plan-days ul{margin:0 0 8px;padding-left:1.2em;overflow-wrap:anywhere}
 .item .open[data-plan]::after{content:"帶入"}
 .item .open.finished::after{content:"✓ 做完了";color:var(--soft)}
+.shot img{display:block;width:100%;max-height:260px;margin-bottom:8px;object-fit:contain}
+#cardio-photo .go,#cardio-save{margin-top:10px}
+#cardio-photo .soft{margin:10px 0 0}
+#cardio-form .pair{margin-top:14px}
+#cardio-note{margin:10px 0 0}
+#cardio-note:empty,#cardio-status:empty{display:none}
+#run-photo{margin-top:14px}
+.item .open[data-cardio]::after{content:"看詳細"}

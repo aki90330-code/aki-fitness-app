@@ -48,16 +48,17 @@ export class Records {
   }
 
   /** 套用手機傳來的變動，回傳 since 之後的所有變動。epoch 對不上代表換過帳號或資料庫，手機要從頭來。
-   *  plans 是手機說自己認得菜單；舊版 app 收到不認得的種類會整批失敗，所以沒說就不給 */
-  sync({ since, epoch, plans, changes }) {
+   *  plans、cardio 是手機說自己認得菜單、有氧；舊版 app 收到不認得的種類會整批失敗，所以沒說就不給 */
+  sync({ since, epoch, plans, cardio, changes }) {
     if (epoch && epoch !== this.epoch()) return { reset: true };
     return this.db.transaction(() => {
       let rev = this.number('rev');
       if (since > rev) return { reset: true };
       if (changes.length) rev = this.save(changes);
       this.setNumber('synced', Date.now());
-      const rows = this.db.all('SELECT kind, id, value FROM records WHERE rev > ? ORDER BY seq', since).filter((r) => plans === true || r.kind !== 'plan');
-      return { epoch: this.epoch(), rev, changes: rows.map((r) => ({ ...r, value: r.value === null ? null : JSON.parse(r.value) })) };
+      const rows = this.db.all('SELECT kind, id, value FROM records WHERE rev > ? ORDER BY seq', since)
+        .filter((r) => (plans === true || r.kind !== 'plan') && (cardio === true || r.kind !== 'cardio'));
+      return { epoch: this.epoch(), rev, cardio: true, changes: rows.map((r) => ({ ...r, value: r.value === null ? null : JSON.parse(r.value) })) };
     });
   }
 

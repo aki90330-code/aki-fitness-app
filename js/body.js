@@ -1,11 +1,10 @@
 // 個人資訊：體重、體脂與 InBody 數值（可附照片），以及推算 1RM。
 import * as L from './lib.js';
 import { bodyweightNames } from './exercises.js';
-import { deletePhoto, getPhoto, prunePhotos, savePhoto, shrink } from './photo.js';
+import { PENDING, PENDING_CARDIO, deletePhoto, getPhoto, prunePhotos, savePhoto, shrink } from './photo.js';
 import { newId } from './store.js';
 
 const $ = (id) => document.getElementById(id);
-const PENDING = 'pending'; // 拍了還沒記錄的照片；切去 AI 再回來時不會不見
 const RECENT_WEEKS = 12;
 
 let app = null; // { data, commit, toast, itemRow, readNumber, setDate }
@@ -155,7 +154,7 @@ async function showPhoto(id) {
   openViewer(file, `${L.formatDate(entry.date)} 的 InBody`);
 }
 
-function openViewer(file, title) {
+export function openViewer(file, title) {
   if (viewUrl) URL.revokeObjectURL(viewUrl);
   viewUrl = URL.createObjectURL(file);
   $('photo-img').src = viewUrl;
@@ -237,6 +236,7 @@ export async function initInfo(from, loaded) {
     const waiting = await getPhoto(PENDING);
     if (waiting && !photo) setPhoto(waiting, false);
     // 紀錄讀不到時不能清，否則會把還有用的照片當成沒人用
-    if (loaded) await prunePhotos(new Set([PENDING, ...app.data().weights.map((w) => w.photo).filter(Boolean)]));
+    const { weights, runs, cardio } = app.data();
+    if (loaded) await prunePhotos(new Set([PENDING, PENDING_CARDIO, ...[...weights, ...runs, ...cardio].map((x) => x.photo).filter(Boolean)]));
   } catch { /* 沒有照片功能也能照常記錄 */ }
 }

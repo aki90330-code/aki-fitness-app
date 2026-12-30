@@ -4,7 +4,7 @@ import * as L from './lib.js';
 import { applyChanges, fingerprint, keyOf, localChanges, toRecords } from './sync.js';
 
 const $ = (id) => document.getElementById(id);
-const KEY = 'aki-fitness-cloud'; // { url, token, user, rev, epoch, base, at, plans }，不進備份檔；登出後 token 是 null
+const KEY = 'aki-fitness-cloud'; // { url, token, user, rev, epoch, base, at, plans, cardio }，不進備份檔；登出後 token 是 null
 const FIRST = { rev: 0, epoch: 0, base: {} };
 const BATCH = 800; // 一次最多傳幾筆
 
@@ -42,26 +42,39 @@ async function call(path, body = {}, { url, token } = cloud) {
 
 // ── 同步 ─────────────────────────────
 
+/** 主機還沒更新到認得有氧紀錄時先不傳，否則整批都會被拒絕 */
+function recordsToSync() {
+  const all = toRecords(app.data());
+  if (!cloud.cardio) for (const [key, r] of all) if (r.kind === 'cardio') all.delete(key);
+  return all;
+}
+
 async function syncOnce() {
   // 舊版 app 不認得菜單，雲端會略過不給；更新後第一次同步從頭拿一遍，補上略過的
   if (!cloud.plans) save({ ...cloud, rev: 0, plans: true });
   const using = cloud;
-  let before = toRecords(app.data());
+  let before = recordsToSync();
   // 手機上突然整個空了，多半是資料被清掉，不是一筆一筆刪的：改成從雲端拿回來
   if (!before.size && Object.keys(cloud.base).length > 4) save({ ...cloud, ...FIRST });
   let changes = localChanges(before, cloud.base);
   do {
     const batch = changes.slice(0, BATCH);
     changes = changes.slice(BATCH);
-    const result = await call('sync', { since: cloud.rev, epoch: cloud.epoch, plans: true, changes: batch });
+    const result = await call('sync', { since: cloud.rev, epoch: cloud.epoch, plans: true, cardio: true, changes: batch });
     if (cloud !== using && cloud?.token !== using.token) return; // 等待時已中斷連接
     if (result.reset) {
       save({ ...cloud, ...FIRST });
       again = true;
       return;
     }
+    // 主機剛更新成認得有氧：從頭同步一遍，補傳手機上的，也補拿之前略過的
+    if (result.cardio && !cloud.cardio) {
+      save({ ...cloud, rev: 0, cardio: true });
+      again = true;
+      return;
+    }
     // 傳送途中又改過的那幾筆，以手機上的為準，下一輪再傳
-    const now = toRecords(app.data());
+    const now = recordsToSync();
     const print = (records, key) => (records.has(key) ? fingerprint(records.get(key).value) : null);
     const incoming = result.changes.filter((c) => {
       const key = keyOf(c);
@@ -72,7 +85,7 @@ async function syncOnce() {
     if (incoming.length) {
       const next = applyChanges(app.data(), incoming);
       if (!app.commit((d) => ({ ...next, lastBackup: d.lastBackup }))) throw new Error('手機存不下雲端的紀錄');
-      before = toRecords(app.data());
+      before = recordsToSync();
     }
     const base = { ...cloud.base };
     for (const c of result.changes) {

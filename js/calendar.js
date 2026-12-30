@@ -15,10 +15,18 @@ const KINDS = {
     },
   },
   run: {
-    key: '有跑步的日子', none: '這天沒有跑步', use: '記錄這天', again: '這天再記一筆',
-    days: (data) => L.groupBy(data.runs, 'date'),
-    show: (runs) => [`${L.formatKm(runs.reduce((sum, r) => sum + r.km, 0))} km`,
-      runs.map((r) => [runs.length > 1 && `${L.formatKm(r.km)} km`, L.formatDuration(r.sec), L.formatPace(r.sec, r.km), r.hr && `心率 ${r.hr}`].filter(Boolean).join('・')).join('\n')],
+    key: '有跑步或有氧的日子', none: '這天沒有跑步或有氧', use: '記錄這天', again: '這天再記一筆',
+    days: (data) => L.groupBy([...data.runs, ...data.cardio], 'date'),
+    show(list) {
+      const runs = list.filter((x) => !x.type);
+      const cardio = list.filter((x) => x.type);
+      const main = [runs.length && `${L.formatKm(runs.reduce((sum, r) => sum + r.km, 0))} km`,
+        cardio.length && `有氧 ${Math.round(cardio.reduce((sum, c) => sum + c.sec, 0) / 60)} 分`].filter(Boolean).join('，');
+      return [main, [
+        ...runs.map((r) => [runs.length > 1 && `${L.formatKm(r.km)} km`, L.formatDuration(r.sec), L.formatPace(r.sec, r.km), r.hr && `心率 ${r.hr}`].filter(Boolean).join('・')),
+        ...cardio.map((c) => [L.cardioLine(c), L.cardioDetail(c)].filter(Boolean).join('・')),
+      ].join('\n')];
+    },
   },
   weight: {
     key: '有量體重的日子', none: '這天沒有量', use: '記錄這天', again: '更新這天的紀錄',

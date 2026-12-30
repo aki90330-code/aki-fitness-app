@@ -369,3 +369,35 @@ test('和上次的差距會寫出上次的日期', () => {
   ]);
   assert.equal(d.startsWith('3/4'), true);
 });
+
+test('有氧機：讀 AI 的回覆', () => {
+  const reply = `**機器：登高機**\n時間：30:00\n距離：沒有\n樓層：112（層）\n步數：1,792 步\n熱量：315 大卡\n平均心率：沒有\n平均功率：沒有\n平均轉速：沒有\n阻力等級：8\n坡度：沒有`;
+  const v = L.parseCardioReply(reply);
+  assert.deepEqual([v.type, v.sec, v.km, v.floors, v.steps, v.kcal, v.hr, v.level, v.incline], ['stairs', 1800, null, 112, 1792, 315, null, 8, null]);
+  const km = (text) => L.parseCardioReply(`距離：${text}`).km;
+  assert.deepEqual(['5.02', '5.02 公里', '3.1 英里', '2500 公尺', '2,500 m', '3 mi', '看不清楚'].map(km), [5.02, 5.02, 4.99, 2.5, 2.5, 4.83, null]);
+  const type = (name) => L.parseCardioReply(`機器：${name}\n時間：20:00`).type;
+  assert.deepEqual(['跑步機', '飛輪／健身車', '橢圓機', '划船機', '其他有氧', '不確定'].map(type), ['treadmill', 'bike', 'elliptical', 'rower', 'other', null]);
+  assert.equal(L.parseCardioReply('我看不懂這張').sec, null);
+  for (const t of Object.values(L.CARDIO)) assert.ok(L.CARDIO_QUESTION.includes(t.name));
+});
+
+test('有氧紀錄：備份、合併、給 AI 的文字；舊備份沒有也能讀', () => {
+  const bike = { id: 'b', date: '2026-12-30', type: 'bike', sec: 1800, km: 12.4, kcal: 260, level: 0 };
+  const file = (cardio) => JSON.stringify({ ...L.emptyData(), cardio });
+  assert.deepEqual(L.parseBackup(file([bike])).cardio, [bike]);
+  const { cardio: _, ...old } = L.emptyData();
+  assert.deepEqual(L.parseBackup(JSON.stringify(old)).cardio, []);
+  for (const bad of [{ type: 'x' }, { type: 'constructor' }, { sec: 0 }, { kcal: 'a' }, { date: '1' }, { id: '' }, { hr: 999 }]) assert.throws(() => L.parseBackup(file([{ ...bike, ...bad }])), /損壞/, JSON.stringify(bad));
+  const merged = L.mergeBackup(L.parseBackup(file([bike])), L.parseBackup(file([bike, { ...bike, id: 'c', type: 'stairs' }])));
+  assert.deepEqual([merged.data.cardio.map((c) => c.id), merged.added?.cardio ?? merged.cardio], [['b', 'c'], 1]);
+  const text = L.buildPrompt(merged.data, { today: '2026-12-30', question: '', weeks: 4, lifts: true, runs: true, weights: true });
+  assert.match(text, /飛輪／健身車・30:00・12\.4 km・260 大卡・阻力等級 0/);
+  assert.doesNotMatch(L.buildPrompt(merged.data, { today: '2026-12-30', question: '', weeks: 4, lifts: true, runs: false, weights: true }), /飛輪/);
+});
+
+test('補進同一筆跑步時，照片留著', () => {
+  const run = { id: 'a', date: '2026-12-30', km: 5, sec: 1500, src: 'garmin' };
+  const { runs, added } = L.mergeRuns([run], [{ ...run, id: 'b', src: 'machine', title: '跑步機', photo: 'p' }]);
+  assert.deepEqual([added, runs.length, runs[0].id, runs[0].photo], [0, 1, 'a', 'p']);
+});

@@ -20,7 +20,8 @@ function overview({ data, synced }, body) {
     const inWeek = (x) => x.date >= from && x.date <= to;
     const sets = data.sets.filter(inWeek);
     const runs = data.runs.filter(inWeek);
-    return `- ${n ? '' : '本週（還沒過完）'}${from} 到 ${to}：重訓 ${new Set(sets.map((s) => s.date)).size} 天、${sets.length} 組；跑步 ${runs.length} 次、${L.formatKm(runs.reduce((sum, r) => sum + r.km, 0))} km`;
+    const cardio = data.cardio.filter(inWeek);
+    return `- ${n ? '' : '本週（還沒過完）'}${from} 到 ${to}：重訓 ${new Set(sets.map((s) => s.date)).size} 天、${sets.length} 組；跑步 ${runs.length} 次、${L.formatKm(runs.reduce((sum, r) => sum + r.km, 0))} km；其他有氧 ${cardio.length} 次、${Math.round(cardio.reduce((sum, c) => sum + c.sec, 0) / 60)} 分鐘`;
   });
   const best = L.bestLifts(data.sets, bodyweightNames(data)).slice(0, 12).map(({ max, set }) => `- ${set.ex}：${Math.round(L.fromKg(max, set.unit ?? 'kg'))} ${set.unit ?? 'kg'}（${set.date}，${L.formatSet(set)}）`);
   const weight = L.weightHistory(data.weights)[0];
@@ -49,7 +50,7 @@ function buildServer(records, { body, plan }) {
 
   server.registerTool('read_records', {
     title: '看紀錄', annotations: readOnly,
-    description: '列出一段日期內每天的重訓組數、跑步（含每圈配速、心率、步頻、功率）和體重。不填日期就是最近 28 天。',
+    description: '列出一段日期內每天的重訓組數、跑步（含每圈配速、心率、步頻、功率）、其他有氧（飛輪、登高機等）和體重。不填日期就是最近 28 天。',
     inputSchema: {
       from: date.optional().describe('從哪天開始，YYYY-MM-DD'),
       to: date.optional().describe('到哪天，YYYY-MM-DD，預設今天'),

@@ -345,10 +345,11 @@ function fillIn(run, more) {
     title: main.title || other.title || '',
     extra: [...file, ...ai],
     laps: richerLaps(main.laps, other.laps),
+    ...((main.photo ?? other.photo) && { photo: main.photo ?? other.photo }),
     ...(ai.length && { ai: ai.map(([label]) => label) }),
   };
 }
-const detail = (r) => JSON.stringify([r.src, r.km, r.sec, r.start ?? null, r.hr ?? null, r.title || '', r.extra ?? [], r.laps ?? [], r.ai ?? []]);
+const detail = (r) => JSON.stringify([r.src, r.km, r.sec, r.start ?? null, r.hr ?? null, r.title || '', r.extra ?? [], r.laps ?? [], r.ai ?? [], r.photo ?? null]);
 
 export function mergeRuns(existing, incoming) {
   const runs = [...existing];
@@ -377,7 +378,7 @@ export function platesPerSide(weight, unit = 'kg') {
   return { plates, rest: Math.round(rest * 1000) / 1000, belowBar: false };
 }
 
-export const emptyData = () => ({ version: 1, sets: [], runs: [], weights: [], plans: [], customExercises: [], customGroups: {}, lastBackup: null });
+export const emptyData = () => ({ version: 1, sets: [], runs: [], cardio: [], weights: [], plans: [], customExercises: [], customGroups: {}, lastBackup: null });
 
 const isNum = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
 const isText = (s, max) => typeof s === 'string' && s.length <= max;
@@ -395,6 +396,33 @@ const validRun = (r) => r && isText(r.id, 64) && isDate(r.date) && isNum(r.km, 0
   isNum(r.sec, 1, 1e7) && (r.hr == null || isNum(r.hr, 1, 300)) && isText(r.title ?? '', 500) && validExtra(r.extra) && validLaps(r.laps) &&
   (r.ai == null || (Array.isArray(r.ai) && r.ai.every((label) => isText(label, 60)))) &&
   (r.start == null || (isText(r.start, 30) && !Number.isNaN(Date.parse(r.start))));
+
+// ── 健身房的有氧機 ──
+
+export const CARDIO_FIELDS = [
+  { key: 'km', label: '距離', ask: '公里', min: 0.01, max: 500, unit: ' km' },
+  { key: 'floors', label: '樓層', names: '(?:爬升)?(?:樓層|層數)', ask: '層', min: 1, max: 5000, unit: ' 層' },
+  { key: 'steps', label: '步數', names: '總?步數|總?階數', ask: '步', min: 1, max: 200000, unit: ' 步' },
+  { key: 'kcal', label: '熱量', names: '熱量|卡路里|消耗(?:熱量|卡路里)?', ask: '大卡', min: 1, max: 10000, unit: ' 大卡' },
+  { key: 'hr', label: '平均心率', names: '(?:平均)?心率', min: 30, max: 250, unit: '' },
+  { key: 'watts', label: '平均功率', names: '(?:平均)?功率', ask: '瓦', min: 1, max: 2500, unit: ' W' },
+  { key: 'cadence', label: '平均轉速', names: '(?:平均)?(?:轉速|槳頻)', ask: '每分鐘', min: 1, max: 300, unit: ' /分' },
+  { key: 'level', label: '阻力等級', names: '阻力(?:等級)?|等級|強度', min: 0, max: 100, unit: '' },
+  { key: 'incline', label: '坡度', ask: '%', min: 0, max: 60, unit: '%' },
+];
+/** fields 是這種機器常見的數字；match 用來認 AI 回覆的名稱 */
+export const CARDIO = {
+  treadmill: { name: '跑步機', match: /跑步機|treadmill/i, fields: ['km', 'kcal', 'hr', 'incline'] },
+  bike: { name: '飛輪／健身車', match: /飛輪|健身車|單車|腳踏車|bike|cycl/i, fields: ['km', 'kcal', 'hr', 'watts', 'cadence', 'level'] },
+  stairs: { name: '登高機', match: /登高|登階|樓梯|爬梯|stair|step|climb/i, fields: ['floors', 'steps', 'kcal', 'hr', 'level'] },
+  elliptical: { name: '橢圓機', match: /橢圓|滑步|太空漫步|ellip|cross/i, fields: ['km', 'steps', 'kcal', 'hr', 'level'] },
+  rower: { name: '划船機', match: /划船|row/i, fields: ['km', 'kcal', 'hr', 'watts', 'cadence'] },
+  other: { name: '其他有氧', match: /其他/, fields: ['km', 'kcal', 'hr', 'level'] },
+};
+const validCardio = (c) => c && isText(c.id, 64) && c.id !== '' && isDate(c.date) && Object.hasOwn(CARDIO, c.type) && isNum(c.sec, 1, 86400) &&
+  CARDIO_FIELDS.every((f) => c[f.key] == null || isNum(c[f.key], f.min, f.max));
+export const cardioDetail = (c) => CARDIO_FIELDS.filter((f) => c[f.key] != null).map((f) => (f.unit ? `${c[f.key]}${f.unit}` : `${f.label} ${c[f.key]}`)).join('・');
+export const cardioLine = (c) => `${CARDIO[c.type].name}・${formatDuration(c.sec)}`;
 
 /** 菜單一天一份；kg 沒填代表重量由使用者自己決定 */
 export const PLAN_MAX = { items: 20, sets: 20, reps: 100, note: 500, itemNote: 200 };
@@ -525,8 +553,8 @@ function readDate(text, today) {
   return options.find((d) => isDate(d) && d <= today) ?? null;
 }
 
-/** 從 AI 的回覆找出跑步數據；找不到或明顯不合理的就是 null */
-export function parseRunReply(text, today) {
+/** 把 AI 一行一個的回覆整理好；names 是欄位名稱的正規式，找不到或明顯不合理的就是 null */
+function readReply(text) {
   const lines = new Map();
   for (const raw of plainReply(text).split('\n')) {
     const line = raw.replace(/^[\s|\-•·>#]*(?:\d+[.)、]\s*)?/, '');
@@ -535,17 +563,40 @@ export function parseRunReply(text, today) {
     if (name && /\d/.test(value) && !lines.has(name)) lines.set(name, value);
   }
   const find = (names) => [...lines].find(([name]) => new RegExp(`^(?:${names})$`).test(name))?.[1] ?? '';
-  const pick = (names, min, max) => {
-    const n = Number(find(names).match(/\d+(?:\.\d+)?/)?.[0] ?? NaN);
-    return n >= min && n <= max ? n : null;
+  const between = (n, min, max) => (n >= min && n <= max ? n : null);
+  return {
+    find,
+    pick: (names, min, max) => between(Number(find(names).match(/\d+(?:\.\d+)?/)?.[0] ?? NaN), min, max),
+    time: (names, min, max) => between(parseTime(find(names)), min, max),
   };
-  const time = (names, min, max) => {
-    const n = parseTime(find(names));
-    return n >= min && n <= max ? n : null;
-  };
+}
+
+/** 從 AI 的回覆找出跑步數據 */
+export function parseRunReply(text, today) {
+  const { find, pick, time } = readReply(text);
   return {
     date: readDate(find('日期'), today), km: pick('總?距離', 0.1, 500), sec: time('總?時間', 1, 360000), pace: time('平均配速', 60, 3600),
     ...Object.fromEntries(RUN_FIELDS.map((f) => [f.key, pick(f.names ?? f.label, f.min, f.max)])),
+  };
+}
+
+export const CARDIO_QUESTION = `請讀這張健身房有氧機結束畫面的數字，只用下面的格式回覆，一行一個。畫面上沒有或看不清楚的寫「沒有」，不要猜，也不要自己計算。
+
+機器：（${Object.values(CARDIO).map((t) => t.name).join('、')}，選一個；看不出來寫「不確定」）
+時間：（時:分:秒，運動的總時間）
+${CARDIO_FIELDS.map((f) => `${f.label}：${f.key === 'km' ? '（公里；畫面是英里就在數字後面寫「英里」）' : f.ask ? `（${f.ask}）` : ''}`).join('\n')}`;
+
+/** 從 AI 的回覆找出有氧機的數字；type 認不出來是 null */
+export function parseCardioReply(text) {
+  const { find, pick, time } = readReply(text);
+  const machine = plainReply(text).match(/(?:機器|器材|機型)[^:\n|]*[:|]\s*([^\n|]+)/)?.[1] ?? '';
+  const values = Object.fromEntries(CARDIO_FIELDS.map((f) => [f.key, pick(f.names ?? f.label, f.min, f.max)]));
+  const distance = find('總?距離');
+  const said = Number(distance.match(/\d+(?:\.\d+)?/)?.[0] ?? NaN);
+  const km = /英里|哩|\bmi/i.test(distance) ? said * 1.609344 : /公里|km/i.test(distance) || !/公尺|\d\s*m\b/i.test(distance) ? said : said / 1000;
+  return {
+    ...values, type: Object.keys(CARDIO).find((key) => CARDIO[key].match.test(machine)) ?? null,
+    km: km >= 0.01 && km <= 500 ? Math.round(km * 100) / 100 : null, sec: time('(?:總|運動)?時間', 1, 86400),
   };
 }
 
@@ -617,8 +668,10 @@ export function parseBackup(text) {
   if (!Array.isArray(weights) || !weights.every(validWeight) || !Array.isArray(plans) || !plans.every(validPlan) ||
       !data.sets.every(validSet) || !data.runs.every(validRun)) throw new Error('備份檔內容有損壞');
   const custom = Array.isArray(data.customExercises) ? data.customExercises : [];
+  const cardio = data.cardio ?? [];
+  if (!Array.isArray(cardio) || !cardio.every(validCardio)) throw new Error('備份檔內容有損壞');
   return {
-    ...emptyData(), sets: data.sets, runs: data.runs, weights, plans,
+    ...emptyData(), sets: data.sets, runs: data.runs, cardio, weights, plans,
     customExercises: custom.filter((n) => isText(n, 60) && n),
     customGroups: Object.fromEntries(Object.entries(data.customGroups ?? {}).filter(([n, g]) => isText(n, 60) && isText(g, 20))),
     lastBackup: isText(data.lastBackup, 30) ? data.lastBackup : null,
@@ -632,6 +685,8 @@ export function mergeBackup(current, backup) {
   const weighed = new Set(current.weights.map((w) => w.date)); // 一天一筆，以手機上的為準
   const newWeights = backup.weights.filter((w) => !weighed.has(w.date));
   const planned = new Set(current.plans.map((p) => p.date));
+  const cardioIds = new Set(current.cardio.map((c) => c.id));
+  const newCardio = backup.cardio.filter((c) => !cardioIds.has(c.id));
   const runIds = new Set(current.runs.map((r) => r.id));
   const merged = mergeRuns(current.runs, backup.runs.filter((r) => !runIds.has(r.id)));
   return {
@@ -639,6 +694,7 @@ export function mergeBackup(current, backup) {
       ...current,
       sets: [...current.sets, ...newSets],
       runs: merged.runs,
+      cardio: [...current.cardio, ...newCardio],
       weights: [...current.weights, ...newWeights],
       plans: [...current.plans, ...backup.plans.filter((p) => !planned.has(p.date))],
       customExercises: [...new Set([...current.customExercises, ...backup.customExercises])],
@@ -646,6 +702,7 @@ export function mergeBackup(current, backup) {
     },
     sets: newSets.length,
     runs: merged.added,
+    cardio: newCardio.length,
     weights: newWeights.length,
   };
 }
@@ -686,11 +743,13 @@ export function recordSections(data, { from, to, lifts, runs, weights }) {
   }
   if (runs) {
     parts.push(section('跑步', recent(data.runs).map((r) => `- ${dayLabel(r.date)}：` + [
-      `${formatKm(r.km)} km`, formatDuration(r.sec), `配速 ${formatPace(r.sec, r.km)}`,
+      r.src === 'machine' ? '跑步機' : '', `${formatKm(r.km)} km`, formatDuration(r.sec), `配速 ${formatPace(r.sec, r.km)}`,
       r.hr ? `平均心率 ${r.hr}` : '',
       r.laps?.length > 1 ? `每圈配速 ${r.laps.map((l) => formatPace(l.sec, l.km)).join('、')}` : '',
       lapList(r.laps, 'hr', '每圈心率'), lapList(r.laps, 'cadence', '每圈步頻'), lapList(r.laps, 'watts', '每圈功率（瓦）'),
     ].filter(Boolean).join('，'))));
+    const cardio = recent(data.cardio);
+    if (cardio.length) parts.push(section('其他有氧（健身房機器上顯示的數字，熱量是機器估的）', cardio.map((c) => `- ${dayLabel(c.date)}：${[cardioLine(c), cardioDetail(c)].filter(Boolean).join('・')}`)));
   }
   if (weights) parts.push(section('體重、體脂', recent(data.weights).map((w) => `- ${dayLabel(w.date)}：${[formatBody(w), formatInBody(w)].filter(Boolean).join('・')}`)));
   return parts;
