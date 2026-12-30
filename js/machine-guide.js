@@ -1,5 +1,5 @@
-// 找器械：部位 → 動作 → 站、坐、趴等不同機型 → 看動畫與說明。拍了照就擺在旁邊對照。
-// 照片只留在記憶體，關掉就沒了。
+// 找器械：部位 → 動作 → 站、坐、趴等不同機型 → 看動畫與說明。
+// 找不到時可以拍照問使用者自己的 AI；照片只留在記憶體，關掉就沒了。
 import { FAMILIES, GENERAL_CARE, MACHINES, drawMachine, familyFor, machineFor, machineQuestion, machinesIn, motionAt } from './machines.js';
 import { shrink } from './photo.js';
 
@@ -44,7 +44,7 @@ function showList(title, hint, html) {
   stopMotion();
   $('machine-title').textContent = title;
   $('machine-hint').textContent = hint;
-  $('machine-shoot').textContent = photo ? '重拍一張' : '拍照對照';
+  $('machine-shoot').textContent = photo ? '重拍一張' : '找不到？拍照問你的 AI';
   $('machine-list').innerHTML = html;
   $('machine-pick').hidden = false;
   $('machine-guide').hidden = true;
@@ -56,8 +56,8 @@ function showPicker() {
     const [first] = machinesIn(f);
     return `<button type="button" data-family="${FAMILIES.indexOf(f)}">${svg(first, 0.45)}<span>${f.name}<small>${f.ids.length > 1 ? `${f.ids.length} 種` : first.kind}</small></span></button>`;
   };
-  showList(photo ? '這是練什麼動作？' : '找器械', photo
-    ? '先找姿勢最像的動作，再選是哪一種機器。這裡不會自動辨認照片，認不出來可以傳給 AI。'
+  showList(photo ? '問 AI 這是哪一台' : '找器械', photo
+    ? '把照片傳給你的 AI。知道名稱後，回來從下面選。'
     : '先選動作，再選站、坐、趴等不同的機器。',
   [...new Set(FAMILIES.map((f) => f.group))].map((group) =>
     `<h3>${group}</h3><div class="machines">${FAMILIES.filter((f) => f.group === group).map(card).join('')}</div>`).join(''));
@@ -155,7 +155,7 @@ async function takePhoto(e) {
   } catch {
     setPhoto(null);
     showPicker();
-    $('machine-hint').textContent = '這張照片讀不到，請重拍，或直接從下面的圖示找。';
+    $('machine-hint').textContent = '這張照片讀不到，請重拍，或從下面的圖示找。';
   }
 }
 
@@ -195,11 +195,9 @@ export function showMachineLink(ex, name) {
 export function initMachines({ onUse, nameOf: current }) {
   useMachine = onUse;
   nameOf = current;
-  const shoot = () => $('machine-file').click();
-  $('machine-camera').addEventListener('click', shoot);
-  $('machine-shoot').addEventListener('click', shoot);
+  $('machine-find').addEventListener('click', showPicker);
+  $('machine-shoot').addEventListener('click', () => $('machine-file').click());
   $('machine-file').addEventListener('change', takePhoto);
-  $('machine-file').addEventListener('cancel', showPicker); // 沒拍就直接看圖示清單
   $('machine-open').addEventListener('click', () => showGuide(linked));
   $('machine-swap').addEventListener('click', () => openFamily(swap));
   $('machine-back').addEventListener('click', () => goBack());

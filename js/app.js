@@ -655,7 +655,7 @@ function showTab(tab) {
     b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   }
   $('heading').textContent = TABS[tab];
-  $('machine-camera').hidden = tab !== 'lift';
+  $('machine-find').hidden = tab !== 'lift';
   scrollTo(0, 0);
 }
 
