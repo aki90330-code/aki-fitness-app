@@ -148,8 +148,10 @@ const SCENES = {
     const foot = [109, mix(185, 167, t)];
     const hip = [109, foot[1] - 83.9];
     const sh = [109, hip[1] - 45];
-    return FLOOR + frame([66, 190], [66, 32], [96, sh[1] - 8]) + line([[120, 188], [144, 188]], 'm-plate-line', 11) +
-      person({ hip, sh, foot, toe, hand: [128, sh[1] + 2], hot: ['shin'] }) + line([[97, sh[1] - 8], [120, sh[1] - 8]], 'm-moving-line', 9);
+    const y = sh[1] - 4;
+    const hand = [142, sh[1] + 12];
+    return FLOOR + stack(202, mix(0, 18, t)) + frame([185, 72], [185, 26]) + frame([185, y - 5], [112, y - 5]) + frame([142, y - 5], hand) +
+      line([[120, 188], [146, 188]], 'm-plate-line', 11) + person({ hip, sh, foot, toe, hand, hot: ['shin'] }) + pad([98, y], [128, y]) + grip(hand);
   },
   chestPress(t) {
     const p = seated(82);
@@ -273,8 +275,8 @@ export const MACHINES = [
     setup: ['坐到底，背貼椅背。', '用側邊的把手調整張開的角度，大腿內側有一點緊就好。'],
     steps: ['大腿往內夾到墊子靠近。', '夾住停一下。', '慢慢打開回到起點。'],
     care: ['一開始角度不要開太大，大腿內側容易拉傷。', '回去的時候不要被重量彈開。'] },
-  { id: 'calf-raise', name: '提踵機', ex: '提踵', group: '腿和臀', scene: 'calfRaise', look: '肩膀頂墊子，前腳掌踩在台階上', works: '小腿', out: '踮腳到最高', back: '腳跟慢慢往下',
-    setup: ['肩墊高度調到站直時剛好頂住肩膀。', '前腳掌踩在踏板邊緣，腳跟懸空。'],
+  { id: 'calf-raise', name: '提踵機', ex: '提踵', group: '腿和臀', scene: 'calfRaise', look: '面向機器站，肩膀頂墊子，前腳掌踩在台階上', works: '小腿', out: '踮腳到最高', back: '腳跟慢慢往下',
+    setup: ['面向機器站進肩墊下面，雙手握住前面的把手。', '肩墊高度調到腳跟放低時，墊子仍壓在肩膀上。', '前腳掌踩在踏板邊緣，腳跟懸空。'],
     steps: ['踮起腳尖到最高，停 1 秒。', '慢慢放下，腳跟降到比踏板低一點。', '膝蓋保持微彎，全程不要彈。'],
     care: ['踏板要踩穩，鞋底濕滑先擦乾。', '跑步後小腿或阿基里斯腱在痛，這天先跳過。'] },
   { id: 'chest-press', name: '坐姿胸推機', ex: '坐姿胸推', group: '胸、肩、手臂', scene: 'chestPress', look: '坐著，把手在胸前往前推', works: '胸、肩膀前側、手臂後側', out: '往前推出去', back: '慢慢收回胸前',
